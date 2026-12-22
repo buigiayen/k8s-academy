@@ -1,0 +1,11 @@
+# EXAMPLE ONLY. Merge into ~/.codex/config.toml (not repo config).
+# Replace model with exact ID returned from your router; adjust URL to your deployment.
+model = "REPLACE_WITH_ROUTER_MODEL_ID"
+model_provider = "nine_router"
+
+[model_providers.nine_router]
+name = "9Router"
+base_url = "http://127.0.0.1:20128/v1"
+env_key = "NINE_ROUTER_API_KEY"
+wire_api = "responses"
+supports_websockets = false

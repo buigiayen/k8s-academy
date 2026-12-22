@@ -1,0 +1,2 @@
+# Intentionally no auto-allow rules. Add reviewed command rules only after checking the installed Codex rule grammar.
+# Never grant broad shell, GitHub mutation, Docker or production command prefixes.

@@ -1,0 +1,10 @@
+# Merge into repository .gitignore (do not overwrite).
+.env
+.env.*
+!.env.example
+**/auth.json
+.ai/memory/sessions/*
+!.ai/memory/sessions/.gitkeep
+.ai/tasks/local/
+.ai/reports/local/
+.ai/integrations/*.local.toml

@@ -1,0 +1,11 @@
+# Trusted repository defaults. Keep provider, model and credentials in user config.
+approval_policy = "on-request"
+sandbox_mode = "workspace-write"
+
+[agents]
+enabled = true
+max_concurrent_threads_per_session = 4
+
+# Workers do not delegate (instruction policy; not an enforced depth setting).
+# For older Codex releases use max_threads instead of max_concurrent_threads_per_session
+# only if the installed version documents that legacy key.

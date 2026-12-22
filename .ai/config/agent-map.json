@@ -1,0 +1,14 @@
+{
+  "Orchestrator": "orchestrator",
+  "BA": "business-analyst",
+  "Architect": "solution-architect",
+  "PM": "project-manager",
+  "Database": "database-engineer",
+  "Backend": "backend-developer",
+  "Frontend": "frontend-developer",
+  "UIUX": "ui-ux-designer",
+  "QA": "qa-engineer",
+  "Reviewer": "code-reviewer",
+  "Security": "security-reviewer",
+  "DevOps": "devops-engineer"
+}

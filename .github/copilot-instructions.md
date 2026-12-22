@@ -1,0 +1,1 @@
+Read AGENTS.md as the shared policy. Use .github/agents for agent profiles and .agents/skills for shared workflows; do not duplicate rules. For complex tasks explicitly follow .ai/workflows/feature-development.md. GitHub changes require approved target/runs.

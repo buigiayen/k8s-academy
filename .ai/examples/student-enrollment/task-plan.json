@@ -1,0 +1,60 @@
+{
+  "runId": "EXAMPLE-STUDENT-001",
+  "tasks": [
+    {
+      "taskId": "EXAMPLE-STUDENT-001:DB",
+      "title": "Design student enrollment schema",
+      "description": "Illustrative only; confirm existing schema before changes.",
+      "acceptanceCriteria": "Schema constraints and migration reviewed; disposable SQL test passes.",
+      "agent": "Database",
+      "priority": "P1",
+      "dependencies": [],
+      "ownedPaths": [
+        "src/Backend/Infrastructure/Migrations"
+      ]
+    },
+    {
+      "taskId": "EXAMPLE-STUDENT-001:API",
+      "title": "Implement enrollment endpoint",
+      "description": "Implement approved contract with tenant authorization.",
+      "acceptanceCriteria": "Validation, authorization and API tests pass.",
+      "agent": "Backend",
+      "priority": "P1",
+      "dependencies": [
+        "EXAMPLE-STUDENT-001:DB"
+      ],
+      "ownedPaths": [
+        "src/Backend/Application",
+        "src/Backend/WebApi"
+      ]
+    },
+    {
+      "taskId": "EXAMPLE-STUDENT-001:UI",
+      "title": "Implement enrollment form",
+      "description": "Use agreed request/response types; integration after API.",
+      "acceptanceCriteria": "Accessible form, validation and error states verified.",
+      "agent": "Frontend",
+      "priority": "P1",
+      "dependencies": [
+        "EXAMPLE-STUDENT-001:API"
+      ],
+      "ownedPaths": [
+        "src/Frontend"
+      ]
+    },
+    {
+      "taskId": "EXAMPLE-STUDENT-001:QA",
+      "title": "Validate end-to-end enrollment",
+      "description": "Test authorized and unauthorized flows with synthetic data.",
+      "acceptanceCriteria": "Integration tests pass; no PII exposed.",
+      "agent": "QA",
+      "priority": "P1",
+      "dependencies": [
+        "EXAMPLE-STUDENT-001:UI"
+      ],
+      "ownedPaths": [
+        "tests"
+      ]
+    }
+  ]
+}

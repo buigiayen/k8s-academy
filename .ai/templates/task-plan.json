@@ -1,0 +1,17 @@
+{
+  "runId": "REPLACE-ME",
+  "tasks": [
+    {
+      "taskId": "REPLACE-ME:T01",
+      "title": "Replace title",
+      "description": "Replace description",
+      "acceptanceCriteria": "Replace with testable criteria",
+      "agent": "Backend",
+      "priority": "P1",
+      "dependencies": [],
+      "ownedPaths": [
+        "REPLACE_WITH_REAL_PATH"
+      ]
+    }
+  ]
+}
