@@ -1,0 +1,286 @@
+[
+  {
+    "id": "lab-07",
+    "title": "Ingress và Gateway API",
+    "lessonIds": [
+      "lesson-13",
+      "lesson-14"
+    ],
+    "summary": "Định tuyến HTTP qua Traefik thật; phân biệt controller, IngressClass, host/path và Gateway prerequisites.",
+    "version": "Kubernetes1.36.4 · Traefik3.8.3 · Helm4.3.3",
+    "prerequisites": [
+      "Hoàn thành lab06, giữ nguyên notes PVC và dùng dữ liệu giả.",
+      "Clusterk8s-academy/contextkind-k8s-academy/namespaceacademy-lab; file.tools/kubeconfig riêng.",
+      "Các controller/CRD/Metrics API/CNI cần được chuẩn bị rõ theo từng bước; không tự cài vào cluster khác."
+    ],
+    "steps": [
+      {
+        "title": "Xác minh môi trường và backend",
+        "explanation": "Hoàn thành lab06. Chỉ sử dụng cluster đào tạo. Notes phải Ready và Service notes cổng80 đến8080; không đổi replicas của notes dùng PVC.",
+        "command": "kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab get deployment notes\nkubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab get service notes\nkubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy get nodes",
+        "expected": "Notes có1 replica Ready, Service80/TCP, node Kubernetes1.36.x."
+      },
+      {
+        "title": "Cài controller và class đã khóa",
+        "explanation": "Traefikv3.8.3 khóa digest, ServiceAccount riêng. Role đọc tài nguyên và cập nhật trạng thái Ingress trong academy-lab; ClusterRole chỉ đọc ingressclasses/nodes để discovery. Không đặt IngressClass mặc định. Không dùng lệnh này trên cluster khác.",
+        "command": "kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab apply --dry-run=server --validate=strict -f labs/lab-07/controller.yaml\nkubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab apply -f labs/lab-07/controller.yaml\nkubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab rollout status deployment/academy-traefik --timeout=180s",
+        "expected": "Controller Ready. IngressClass academy-traefik có controller traefik.io/ingress-controller. Service port80→container8000."
+      },
+      {
+        "title": "Tạo rule host/path",
+        "explanation": "spec.ingressClassName chọn controller; host notes.academy.test và path Prefix/ chuyển tới Service notes port80. Ingress không tự cài reverse proxy.",
+        "command": "kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab apply --dry-run=server --validate=strict -f labs/lab-07/ingress.yaml\nkubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab apply -f labs/lab-07/ingress.yaml\nkubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab describe ingress notes-ingress",
+        "expected": "Rule class/host/path/backend đúng. Không cần external IP trên kind/port-forward."
+      },
+      {
+        "title": "Kiểm tra request qua controller",
+        "explanation": "Giữ tunnel ở cửa sổ này, cửa sổ khác chạy npm run test:labs:advanced -- --ingress-runtime để kiểm tra tự động (tắt tunnel thủ công trước vì cùngport18080). Script tự tạo/dọn riêng childportforward.",
+        "command": "kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab port-forward service/academy-traefik 18080:80 --address 127.0.0.1",
+        "expected": "Dùng HTTP127.0.0.1:18080 với Host notes.academy.test nhận200 Notes; Host không khớp nhận404. DNS máy thật chưa tự trỏ tới tunnel."
+      },
+      {
+        "title": "Gateway API tùy chọn",
+        "explanation": "File chỉ là mẫu tương đương, không chạy apply khi thiếu CRDv1 và controller Gateway compatible. Traefik Ingress provider hiện tại chưa bật Gateway provider và chưa có quyền Gateway. Không tự cài CRDs hoặc tăng quyền.",
+        "command": "kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy api-resources --api-group=gateway.networking.k8s.io\nkubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy get gatewayclasses",
+        "expected": "Nếu chưa có API/controller, ghi NOT RUN. Chỉ khi đã chuẩn bị Gateway CRDs/controller phù hợp mới dryrun gateway-optional.yaml và kiểm tra Accepted/Programmed của Gateway, Accepted/ResolvedRefs của HTTPRoute."
+      }
+    ],
+    "cleanup": "Không tự dọn/xóa. Giữ tài nguyên riêng academy-*/notes-scale/notes-schedule/notes-stateful/policy-demo để review. Chỉ xóa sau xác nhận đúng context và dữ liệu PVC không cần giữ; không xóa notes hoặc namespace trong lab mở rộng.",
+    "troubleshooting": [
+      "Ingress404: kiểm tra Host, Prefixpath và ingressClassName; không gọi trực tiếp backend rồi kết luận Ingressđạt.",
+      "ControllerPending/ImagePull: kiểm tra resource/imagepull/events; không cấp cluster-admin để né lỗi RBAC.",
+      "GatewayCRD, CNIenforcement hoặc MetricsAPI thiếu: ghi BLOCKED/NOT RUN phần runtime tương ứng, không coi serverdryrun là thực thi thành công.",
+      "Helm/Kustomize chỉ render không triển khai; image cần nạp vào kind nếu imagePullPolicyNever."
+    ]
+  },
+  {
+    "id": "lab-08",
+    "title": "Helm và Kustomize",
+    "lessonIds": [
+      "lesson-15"
+    ],
+    "summary": "Render chart/overlay cục bộ trước khi áp dụng; sử dụng workload riêng không chạm notes PVC.",
+    "version": "Kubernetes1.36.4 · Traefik3.8.3 · Helm4.3.3",
+    "prerequisites": [
+      "Hoàn thành lab06, giữ nguyên notes PVC và dùng dữ liệu giả.",
+      "Clusterk8s-academy/contextkind-k8s-academy/namespaceacademy-lab; file.tools/kubeconfig riêng.",
+      "Các controller/CRD/Metrics API/CNI cần được chuẩn bị rõ theo từng bước; không tự cài vào cluster khác."
+    ],
+    "steps": [
+      {
+        "title": "Render chart local",
+        "explanation": "Baseline đã kiểm chứng Helm4.3.3. Nếu binary ở .tools/helm.exe, thay helm bằng đường dẫn đó. Chart không có remote dependency và chỉ dùng image local notes-app:0.1.0.",
+        "command": "helm version --short\nhelm lint labs/lab-08/chart --strict\nhelm template academy-notes labs/lab-08/chart --namespace academy-lab",
+        "expected": "Một Deployment academy-notes selectorapp:academy-helm; namespace academy-lab, replica1, thông điệp Hello from Helm."
+      },
+      {
+        "title": "Tùy biến values",
+        "explanation": "Thay message chỉ ảnh hưởng APP_MESSAGE, không tự cấu hình Secret. Image/replicaCount được ràng buộc values.schema.json.",
+        "command": "helm template academy-notes labs/lab-08/chart --namespace academy-lab --set replicaCount=2 --set-string message=Demo-Helm",
+        "expected": "Hai replica trong manifest, chưa tạo Pod vì template không deploy."
+      },
+      {
+        "title": "Áp dụng chart có kiểm soát",
+        "explanation": "Chỉ chạy sau review output và bảo đảm academy-notes chưa thuộc release khác. Cần cluster đào tạo, không dùng kubecontext mặc định.",
+        "command": "helm upgrade --install academy-notes labs/lab-08/chart --kubeconfig .tools/kubeconfig --kube-context kind-k8s-academy --namespace academy-lab --wait --timeout 120s",
+        "expected": "Releaseacademy-notes và Deploymentriêng. Đây là bước thủ công, static tests không chứng nhận Helm release runtime."
+      },
+      {
+        "title": "Render overlay dev",
+        "explanation": "Kustomize là patch/compose, không phải template engine. Base appacademy-kustomize; overlay suffix-dev, replica2 và message khác.",
+        "command": "kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy kustomize labs/lab-08/overlays/dev\nkubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab apply --dry-run=server --validate=strict -k labs/lab-08/overlays/dev",
+        "expected": "Deploymentacademy-kustomize-dev có2replica và message Hello from dev overlay; chưa thay notes."
+      }
+    ],
+    "cleanup": "Không tự dọn/xóa. Giữ tài nguyên riêng academy-*/notes-scale/notes-schedule/notes-stateful/policy-demo để review. Chỉ xóa sau xác nhận đúng context và dữ liệu PVC không cần giữ; không xóa notes hoặc namespace trong lab mở rộng.",
+    "troubleshooting": [
+      "Ingress404: kiểm tra Host, Prefixpath và ingressClassName; không gọi trực tiếp backend rồi kết luận Ingressđạt.",
+      "ControllerPending/ImagePull: kiểm tra resource/imagepull/events; không cấp cluster-admin để né lỗi RBAC.",
+      "GatewayCRD, CNIenforcement hoặc MetricsAPI thiếu: ghi BLOCKED/NOT RUN phần runtime tương ứng, không coi serverdryrun là thực thi thành công.",
+      "Helm/Kustomize chỉ render không triển khai; image cần nạp vào kind nếu imagePullPolicyNever."
+    ]
+  },
+  {
+    "id": "lab-09",
+    "title": "HPA với workload stateless",
+    "lessonIds": [
+      "lesson-16"
+    ],
+    "summary": "Khai báo autoscaling/v2 và phân biệt tạo HPA với thực sự có metric để scale.",
+    "version": "Kubernetes1.36.4 · Traefik3.8.3 · Helm4.3.3",
+    "prerequisites": [
+      "Hoàn thành lab06, giữ nguyên notes PVC và dùng dữ liệu giả.",
+      "Clusterk8s-academy/contextkind-k8s-academy/namespaceacademy-lab; file.tools/kubeconfig riêng.",
+      "Các controller/CRD/Metrics API/CNI cần được chuẩn bị rõ theo từng bước; không tự cài vào cluster khác."
+    ],
+    "steps": [
+      {
+        "title": "Tạo workload riêng",
+        "explanation": "notes-scale dùng emptyDir và không phục vụ dữ liệu cần giữ; không target Deployment notes đang dùng filePVC một replica.",
+        "command": "kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab apply -f labs/lab-09/workload.yaml\nkubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab rollout status deployment/notes-scale --timeout=120s",
+        "expected": "notes-scale Ready và có CPUrequests50m."
+      },
+      {
+        "title": "Xác nhận Metrics API",
+        "explanation": "Không tự cài metrics-server hoặc bật insecure TLS để né lỗi. Nếu không có metrics thì dừng phần kiểm chứng scale.",
+        "command": "kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy get apiservice v1beta1.metrics.k8s.io\nkubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab top pods -l app=notes-scale",
+        "expected": "Metrics APIAvailable và CPU/memory có số đo; nếu thiếu ghi BLOCKED cho runtime scaling."
+      },
+      {
+        "title": "Tạo HPA và quan sát",
+        "explanation": "HPAmin1/max4, CPUtarget60% so với requests. Kết quả UNKNOWN/FailedGetResourceMetric không phải scaling thành công.",
+        "command": "kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab apply --dry-run=server --validate=strict -f labs/lab-09/hpa.yaml\nkubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab apply -f labs/lab-09/hpa.yaml\nkubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab describe hpa notes-scale\nkubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab get hpa notes-scale -w",
+        "expected": "HPA hiện metric thực khi Metrics API hoạt động; replicas nằm1..4."
+      },
+      {
+        "title": "Thử tải có giới hạn",
+        "explanation": "Chỉ chạy trong workload stateless. Vòng lặp CPU15s để minh họa, có thể quá ngắn để vượt cửa sổ lấy mẫu; không hứa luôn scale. Lặp có đo đạc, không tăng tài nguyên vô hạn.",
+        "command": "kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab exec deployment/notes-scale -- node -e \"const until=Date.now()+15000;while(Date.now()<until){Math.sqrt(Math.random())}\"\nkubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab get hpa notes-scale\nkubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab get deployment notes-scale",
+        "expected": "Ghi nhận metric và desired/currentreplicas thực tế. Chờ stabilizationWindow120s khi tải giảm."
+      }
+    ],
+    "cleanup": "Không tự dọn/xóa. Giữ tài nguyên riêng academy-*/notes-scale/notes-schedule/notes-stateful/policy-demo để review. Chỉ xóa sau xác nhận đúng context và dữ liệu PVC không cần giữ; không xóa notes hoặc namespace trong lab mở rộng.",
+    "troubleshooting": [
+      "Ingress404: kiểm tra Host, Prefixpath và ingressClassName; không gọi trực tiếp backend rồi kết luận Ingressđạt.",
+      "ControllerPending/ImagePull: kiểm tra resource/imagepull/events; không cấp cluster-admin để né lỗi RBAC.",
+      "GatewayCRD, CNIenforcement hoặc MetricsAPI thiếu: ghi BLOCKED/NOT RUN phần runtime tương ứng, không coi serverdryrun là thực thi thành công.",
+      "Helm/Kustomize chỉ render không triển khai; image cần nạp vào kind nếu imagePullPolicyNever."
+    ]
+  },
+  {
+    "id": "lab-10",
+    "title": "Scheduling, Job và StatefulSet",
+    "lessonIds": [
+      "lesson-17",
+      "lesson-20"
+    ],
+    "summary": "Thử ràng buộc scheduling và danh tính/lưu trữ ổn định trên workload riêng.",
+    "version": "Kubernetes1.36.4 · Traefik3.8.3 · Helm4.3.3",
+    "prerequisites": [
+      "Hoàn thành lab06, giữ nguyên notes PVC và dùng dữ liệu giả.",
+      "Clusterk8s-academy/contextkind-k8s-academy/namespaceacademy-lab; file.tools/kubeconfig riêng.",
+      "Các controller/CRD/Metrics API/CNI cần được chuẩn bị rõ theo từng bước; không tự cài vào cluster khác."
+    ],
+    "steps": [
+      {
+        "title": "Đọc nhãn và schedule",
+        "explanation": "Manifest yêu cầu node Linux bằng affinity; topologyspread ScheduleAnyway là ưu tiên, không tạo thêm node. kind1node không chứng minh HA.",
+        "command": "kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy get nodes -L kubernetes.io/os,kubernetes.io/hostname\nkubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab apply -f labs/lab-10/scheduling.yaml\nkubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab get pods -l app=notes-schedule -o wide",
+        "expected": "notes-schedule chạy trên node Linux. PodPending cần đọc events và resources."
+      },
+      {
+        "title": "Tạo headless Service và StatefulSet",
+        "explanation": "notes-stateful có một replica, identity notes-stateful-0 và PVCdata-notes-stateful-0; cần defaultStorageClass. Không chia sẻ file với notes.",
+        "command": "kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab apply --dry-run=server --validate=strict -f labs/lab-10/stateful-job.yaml\nkubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab apply -f labs/lab-10/stateful-job.yaml\nkubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab rollout status statefulset/notes-stateful --timeout=180s\nkubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab get pods,pvc -l app=notes-stateful",
+        "expected": "Podnotes-stateful-0 Ready; PVCBound. PVC template giữ riêng mỗi ordinal."
+      },
+      {
+        "title": "Theo dõi Job",
+        "explanation": "Jobacademy-check đọc http://notes/healthz và hoàn tất nếuHTTP200; backoffLimit2, activeDeadline90s. Job hoàn tất không là service dài hạn.",
+        "command": "kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab wait --for=condition=complete job/academy-check --timeout=120s\nkubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab logs job/academy-check",
+        "expected": "JobComplete. Nếu Failed, đọc describe/events và DNS. Không tự xóa/rerun Job immutable template."
+      }
+    ],
+    "cleanup": "Không tự dọn/xóa. Giữ tài nguyên riêng academy-*/notes-scale/notes-schedule/notes-stateful/policy-demo để review. Chỉ xóa sau xác nhận đúng context và dữ liệu PVC không cần giữ; không xóa notes hoặc namespace trong lab mở rộng.",
+    "troubleshooting": [
+      "Ingress404: kiểm tra Host, Prefixpath và ingressClassName; không gọi trực tiếp backend rồi kết luận Ingressđạt.",
+      "ControllerPending/ImagePull: kiểm tra resource/imagepull/events; không cấp cluster-admin để né lỗi RBAC.",
+      "GatewayCRD, CNIenforcement hoặc MetricsAPI thiếu: ghi BLOCKED/NOT RUN phần runtime tương ứng, không coi serverdryrun là thực thi thành công.",
+      "Helm/Kustomize chỉ render không triển khai; image cần nạp vào kind nếu imagePullPolicyNever."
+    ]
+  },
+  {
+    "id": "lab-11",
+    "title": "NetworkPolicy có điều kiện",
+    "lessonIds": [
+      "lesson-18"
+    ],
+    "summary": "Khoanh chính sách vào Pod demo, hiểu vì sao manifest tồn tại chưa chứng minh cách ly.",
+    "version": "Kubernetes1.36.4 · Traefik3.8.3 · Helm4.3.3",
+    "prerequisites": [
+      "Hoàn thành lab06, giữ nguyên notes PVC và dùng dữ liệu giả.",
+      "Clusterk8s-academy/contextkind-k8s-academy/namespaceacademy-lab; file.tools/kubeconfig riêng.",
+      "Các controller/CRD/Metrics API/CNI cần được chuẩn bị rõ theo từng bước; không tự cài vào cluster khác."
+    ],
+    "steps": [
+      {
+        "title": "Kiểm tra điều kiện CNI",
+        "explanation": "kind mặc định không bảo đảm thực thi NetworkPolicy. Chỉ tiếp tục kiểm chứng allow/deny trên cluster đào tạo được chuẩn bị CNI enforcement. Không tự đổi CNI trên cluster đang học.",
+        "command": "kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n kube-system get daemonsets",
+        "expected": "Ghi rõ CNI và khả năng thực thi đã được xác minh. Thiếu backend: ghi NOT RUN enforcement."
+      },
+      {
+        "title": "Tạo demo riêng và policy",
+        "explanation": "Policy chỉ chọn apppolicy-demo/roleserver và chỉ cho roleclient đếnTCP8080. Không chọn appnotes, không defaultdeny cảnamespace.",
+        "command": "kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab apply --dry-run=server --validate=strict -f labs/lab-11/policy-demo.yaml\nkubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab apply -f labs/lab-11/policy-demo.yaml\nkubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab wait --for=condition=Ready pod/policy-demo-server pod/policy-demo-client --timeout=120s\nkubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab get networkpolicy policy-demo-allow-client",
+        "expected": "HaiPodReady và policy được lưu; chưa kết luận enforcement."
+      },
+      {
+        "title": "Thử allow từ client",
+        "explanation": "Địa chỉ DNS Pod không tự có; đọc IP demoServer rồi thay POD_IP vào lệnh Node. Chỉ dùng IP của Poddemo.",
+        "command": "kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab get pod policy-demo-server -o wide\nkubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab exec policy-demo-client -- node -e \"fetch('http://POD_IP:8080/healthz',{signal:AbortSignal.timeout(3000)}).then(r=>console.log(r.status)).catch(e=>{console.error(e.message);process.exit(1)})\"",
+        "expected": "HTTP200 khi từ client được phép. POD_IP phải được thay bằng IPthực."
+      },
+      {
+        "title": "Thử deny từ nguồn khác",
+        "explanation": "Dùng notes-scale từ lab09 làm nguồnkhôngkhớp roleclient. Phải có cả ca allow lẫn deny; timeout có thể do lỗi kết nối khác nên cần đối chiếu CNI/events.",
+        "command": "kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab exec deployment/notes-scale -- node -e \"fetch('http://POD_IP:8080/healthz',{signal:AbortSignal.timeout(3000)}).then(r=>{console.log('UNEXPECTED',r.status);process.exit(2)}).catch(e=>console.log('No connection:',e.message))\"",
+        "expected": "Trên CNIenforcing, nguồn không được phép không kết nối; trên kindmặcđịnh có thể vẫn200, ghi unsupported chứ khôngPASS."
+      }
+    ],
+    "cleanup": "Không tự dọn/xóa. Giữ tài nguyên riêng academy-*/notes-scale/notes-schedule/notes-stateful/policy-demo để review. Chỉ xóa sau xác nhận đúng context và dữ liệu PVC không cần giữ; không xóa notes hoặc namespace trong lab mở rộng.",
+    "troubleshooting": [
+      "Ingress404: kiểm tra Host, Prefixpath và ingressClassName; không gọi trực tiếp backend rồi kết luận Ingressđạt.",
+      "ControllerPending/ImagePull: kiểm tra resource/imagepull/events; không cấp cluster-admin để né lỗi RBAC.",
+      "GatewayCRD, CNIenforcement hoặc MetricsAPI thiếu: ghi BLOCKED/NOT RUN phần runtime tương ứng, không coi serverdryrun là thực thi thành công.",
+      "Helm/Kustomize chỉ render không triển khai; image cần nạp vào kind nếu imagePullPolicyNever."
+    ]
+  },
+  {
+    "id": "lab-12",
+    "title": "Quan sát và xử lý sự cố",
+    "lessonIds": [
+      "lesson-19"
+    ],
+    "summary": "Kết hợp status, logs, events và metrics tùy chọn để giải thích một triệu chứng.",
+    "version": "Kubernetes1.36.4 · Traefik3.8.3 · Helm4.3.3",
+    "prerequisites": [
+      "Hoàn thành lab06, giữ nguyên notes PVC và dùng dữ liệu giả.",
+      "Clusterk8s-academy/contextkind-k8s-academy/namespaceacademy-lab; file.tools/kubeconfig riêng.",
+      "Các controller/CRD/Metrics API/CNI cần được chuẩn bị rõ theo từng bước; không tự cài vào cluster khác."
+    ],
+    "steps": [
+      {
+        "title": "Kiểm tra trạng thái",
+        "explanation": "Không suy diễn desiredreplicas bằng readyreplicas; không dump Secret/env hay dữ liệu học viên.",
+        "command": "kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab get deployments,pods,services,ingresses\nkubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab describe deployment notes",
+        "expected": "Ghi nhận desired/current/ready/available và điều kiện rollout."
+      },
+      {
+        "title": "Đọc log và events",
+        "explanation": "Notes không in nội dung ghi chú; chỉ đọc log huấn luyện. Thiếu log không khẳng định không có lỗi.",
+        "command": "kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab logs deployment/notes --tail=30\nkubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab get events --sort-by=.lastTimestamp",
+        "expected": "Có bằng chứng process/events; chỉ ra một sự kiện cụ thể có timestamp."
+      },
+      {
+        "title": "Đọc metrics nếu có",
+        "explanation": "Nếu Metrics API không tồn tại, đánh dấu phần này NOT RUN; không ghi CPU0 giả.",
+        "command": "kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab top pods",
+        "expected": "CPU/memory có đơn vị; nếu lỗiMetrics API, quay về prerequisite lab09."
+      },
+      {
+        "title": "Lập báo cáo chẩn đoán",
+        "explanation": "Không thay đổi tài nguyên chỉ để tạo lỗi. Dùng sự kiện đã ghi trong các lab trước, đối chiếu ít nhất hai nguồn.",
+        "command": "kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab get deployment notes -o wide\nkubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab describe ingress notes-ingress",
+        "expected": "Báo cáo triệu chứng, giả thuyết, bằng chứng và bước xác minh. Không cam kết quan sát production/alerting."
+      }
+    ],
+    "cleanup": "Không tự dọn/xóa. Giữ tài nguyên riêng academy-*/notes-scale/notes-schedule/notes-stateful/policy-demo để review. Chỉ xóa sau xác nhận đúng context và dữ liệu PVC không cần giữ; không xóa notes hoặc namespace trong lab mở rộng.",
+    "troubleshooting": [
+      "Ingress404: kiểm tra Host, Prefixpath và ingressClassName; không gọi trực tiếp backend rồi kết luận Ingressđạt.",
+      "ControllerPending/ImagePull: kiểm tra resource/imagepull/events; không cấp cluster-admin để né lỗi RBAC.",
+      "GatewayCRD, CNIenforcement hoặc MetricsAPI thiếu: ghi BLOCKED/NOT RUN phần runtime tương ứng, không coi serverdryrun là thực thi thành công.",
+      "Helm/Kustomize chỉ render không triển khai; image cần nạp vào kind nếu imagePullPolicyNever."
+    ]
+  }
+]

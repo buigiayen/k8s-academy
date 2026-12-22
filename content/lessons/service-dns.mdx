@@ -1,0 +1,57 @@
+## Vấn đề thực tế
+
+Sau một lần rollout, IP Pod thay đổi. Nếu mỗi thành phần phải nhớ IP mới, hệ thống sẽ rất khó vận hành. Service cung cấp điểm truy cập ổn định hơn để các client trong cluster tìm ứng dụng. Bài này theo một HTTP request từ tên Service tới Pod ghi chú, đồng thời tách lỗi phân giải tên, lỗi chọn backend và lỗi ứng dụng.
+
+Ứng dụng lắng nghe `8080`, nhưng chúng ta muốn client gọi Service ở cổng `80`. Hai con số không buộc phải giống nhau. Điều cần đúng là ánh xạ từ cổng Service tới cổng backend. Port-forward trên máy học viên lại là một đường khác; hiểu ba tầng cổng giúp bạn không sửa nhầm server chỉ vì trình duyệt đang dùng sai URL.
+
+## Giải thích
+
+Service kiểu ClusterIP cung cấp địa chỉ ảo trong cluster. Selector xác định nhóm Pod đích thông qua nhãn, còn thông tin endpoint được biểu diễn bằng EndpointSlice. Việc đặt cùng tên cho Deployment và Service không tự liên kết chúng. Liên kết thực tế đến từ selector và nhãn Pod, nên khi Service không có backend, hãy kiểm tra hai phía trước.
+
+```yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: notes
+  namespace: academy-lab
+spec:
+  selector:
+    app: notes
+  ports:
+    - name: http
+      port: 80
+      targetPort: 8080
+```
+
+Ở đây `port` là cổng client gọi trên Service; `targetPort` là đích trên Pod. `containerPort` trong Deployment chỉ mô tả cổng container và có thể đặt tên để Service tham chiếu. Khai báo cổng không ép chương trình thay đổi cổng nghe. Nếu server nghe localhost bên trong container thay vì địa chỉ phù hợp của Pod, request từ bên ngoài container có thể không tới được dù YAML cổng trông đúng.
+
+DNS của cluster cho phép Pod gọi tên `notes` khi ở cùng namespace, hoặc tên có namespace như `notes.academy-lab`. Không hardcode hậu tố cluster DNS trong ứng dụng nếu không cần; cấu hình domain có thể khác giữa môi trường. Tên Service trong cluster không tự trở thành tên DNS mà trình duyệt Windows của bạn phân giải được. Để học trên host, lab dùng port-forward thay cho việc công khai Service ra ngoài.
+
+Readiness ảnh hưởng khả năng một endpoint nhận traffic thông thường từ Service. Pod Running nhưng chưa Ready có thể không được chọn làm backend sẵn sàng. Mô phỏng Service minh họa quyết định chọn Pod trong từng bước, không mô phỏng chính xác toàn bộ gói mạng hay bảo đảm round-robin theo từng HTTP request. Kết nối dài, conntrack và client đều có thể ảnh hưởng những gì bạn quan sát.
+
+## Thực hành
+
+Theo [lab 03](/labs/lab-03), tạo Service rồi đọc ba lớp thông tin:
+
+```shell
+kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab get service notes
+kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab get pods -l app=notes --show-labels
+kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab get endpointslices -l kubernetes.io/service-name=notes
+kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab port-forward service/notes 8080:80
+```
+
+Mở `http://localhost:8080/` và kiểm tra API ghi chú. Cổng đích port-forward là `80` vì bạn đang chuyển tiếp qua Service; ví dụ trực tiếp tới Deployment ở bài Pod dùng `8080`. Port-forward hữu ích để truy cập thử nhưng không phải bằng chứng kiểm tra hoàn chỉnh đường dataplane Service và DNS trong cluster. Dùng thêm bước client nội bộ của lab để chứng minh hai phần đó.
+
+Tự đọc một lỗi giả định: tên `notes` phân giải được nhưng request timeout. Bạn sẽ kiểm tra endpoint, readiness và NetworkPolicy trước hay cài lại DNS ngay? Viết thứ tự kiểm tra cùng bằng chứng cần lấy. Sau đó xem mô phỏng và dự đoán Pod nào còn đủ điều kiện nhận traffic khi một Pod mất readiness.
+
+## Kết quả mong đợi
+
+Bạn truy cập được ứng dụng qua đường của lab, chỉ được cổng host, cổng Service và cổng Pod. Bạn tìm thấy Pod thuộc selector và đọc được endpoint tương ứng. Bạn cũng nêu được giới hạn của ClusterIP: nó không phải URL công khai trên internet và không thay thế một lớp ingress được thiết kế đầy đủ. Đừng đánh dấu kiểm tra DNS thành công nếu chỉ thử bằng localhost qua port-forward.
+
+## Lỗi thường gặp
+
+Sai nhãn thường khiến Service không có backend; sai targetPort thường khiến endpoint có nhưng kết nối thất bại. Tìm Service trong namespace khác có thể trả trống dù tên đúng. DNS không tự tạo Service đang thiếu. Với nhiều replica lưu file riêng, client có thể nhìn thấy dữ liệu khác nhau; đây là bài toán trạng thái của ứng dụng, không phải bằng chứng cân bằng tải bị hỏng. Chỉ dùng ghi chú giả trong các thử nghiệm này.
+
+## Đọc tiếp
+
+[Service Kubernetes 1.36](https://v1-36.docs.kubernetes.io/docs/concepts/services-networking/service/) và [DNS cho Service và Pod](https://kubernetes.io/docs/concepts/services-networking/dns-pod-service/) là nguồn tra cứu.

@@ -1,0 +1,176 @@
+{
+  "runId": "k8s-academy-mvp",
+  "tasks": [
+    {
+      "taskId": "k8s-academy-mvp:T01",
+      "title": "Chốt yêu cầu, UX, schema và compatibility",
+      "description": "Chốt yêu cầu, UX, schema và compatibility; theo requirements.md, technical-design.md và execution-plan.md của k8s-academy; bảo vệ thay đổi của người khác.",
+      "acceptanceCriteria": "AC01–AC12 có phạm vi thống nhất; schema và danh sách ID/route chốt; phiên bản hỗ trợ và baseline OS được xác minh.",
+      "agent": "Architect",
+      "priority": "P1",
+      "dependencies": [],
+      "ownedPaths": [
+        ".ai/specs/k8s-academy",
+        "packages/contracts",
+        "docs/compatibility.md"
+      ]
+    },
+    {
+      "taskId": "k8s-academy-mvp:T02",
+      "title": "Scaffold và một lát cắt học hoàn chỉnh",
+      "description": "Scaffold và một lát cắt học hoàn chỉnh; theo requirements.md, technical-design.md và execution-plan.md của k8s-academy; bảo vệ thay đổi của người khác.",
+      "acceptanceCriteria": "Scaffold và hợp đồng chạy được; build, unit và content validation của bài mẫu đạt trước khi mở rộng. E2E lát cắt và lab integration được giữ làm gate T08/T10; không được coi scaffold là toàn MVP. Cập nhật repository map từ mã thực tế.",
+      "agent": "Frontend",
+      "priority": "P1",
+      "dependencies": [
+        "k8s-academy-mvp:T01"
+      ],
+      "ownedPaths": [
+        "package.json",
+        "package-lock.json",
+        ".gitignore",
+        "apps/web",
+        "content",
+        "labs",
+        "examples/notes-app",
+        "scripts",
+        "tests",
+        "docs/development.md",
+        ".ai/context/repository-map.md",
+        ".ai/context/project-overview.md",
+        ".ai/context/tech-stack.md"
+      ]
+    },
+    {
+      "taskId": "k8s-academy-mvp:T03",
+      "title": "Biên soạn 12 bài, quiz và 20 mục tra cứu",
+      "description": "Biên soạn 12 bài, quiz và 20 mục tra cứu; theo requirements.md, technical-design.md và execution-plan.md của k8s-academy; bảo vệ thay đổi của người khác.",
+      "acceptanceCriteria": "Đủ 12 bài, 36 câu hỏi, 20 mục theo schema; ID và nguồn hợp lệ, liên kết kiểm tra theo registry T01; đối chiếu lab thực tế chuyển sang T08 sau khi T07 đạt.",
+      "agent": "BA",
+      "priority": "P1",
+      "dependencies": [
+        "k8s-academy-mvp:T02"
+      ],
+      "ownedPaths": [
+        "content"
+      ]
+    },
+    {
+      "taskId": "k8s-academy-mvp:T04",
+      "title": "Hoàn thiện bốn mô phỏng SVG",
+      "description": "Hoàn thiện bốn mô phỏng SVG; theo requirements.md, technical-design.md và execution-plan.md của k8s-academy; bảo vệ thay đổi của người khác.",
+      "acceptanceCriteria": "AC02/03 đạt; bốn mô hình có controls, bước tái lập được, diễn giải và reduced motion.",
+      "agent": "Frontend",
+      "priority": "P1",
+      "dependencies": [
+        "k8s-academy-mvp:T02"
+      ],
+      "ownedPaths": [
+        "apps/web/src/components/animations"
+      ]
+    },
+    {
+      "taskId": "k8s-academy-mvp:T05",
+      "title": "Hoàn thiện tìm kiếm và trang tra cứu",
+      "description": "Hoàn thiện tìm kiếm và trang tra cứu; theo requirements.md, technical-design.md và execution-plan.md của k8s-academy; bảo vệ thay đổi của người khác.",
+      "acceptanceCriteria": "AC04/05 đạt với fixture cố định; lọc resource/nhóm/phiên bản, chi tiết nguồn và defaultStatus đúng.",
+      "agent": "Frontend",
+      "priority": "P1",
+      "dependencies": [
+        "k8s-academy-mvp:T02"
+      ],
+      "ownedPaths": [
+        "apps/web/src/features/reference",
+        "apps/web/src/app/reference"
+      ]
+    },
+    {
+      "taskId": "k8s-academy-mvp:T06",
+      "title": "Hoàn thiện giao diện học, quiz và tiến độ",
+      "description": "Hoàn thiện giao diện học, quiz và tiến độ; theo requirements.md, technical-design.md và execution-plan.md của k8s-academy; bảo vệ thay đổi của người khác.",
+      "acceptanceCriteria": "AC06/07/10 đạt trên fixture hợp đồng; UI danh mục/bài theo AC01 chạy trên fixture T02, kiểm tra đủ 12 bài chuyển sang T08/T10; lỗi storage và 404 có fallback; quiz có giải thích.",
+      "agent": "Frontend",
+      "priority": "P1",
+      "dependencies": [
+        "k8s-academy-mvp:T02"
+      ],
+      "ownedPaths": [
+        "apps/web/src/features/learning",
+        "apps/web/src/app/learn"
+      ]
+    },
+    {
+      "taskId": "k8s-academy-mvp:T07",
+      "title": "Hoàn thiện sáu lab và ứng dụng mẫu",
+      "description": "Hoàn thiện sáu lab và ứng dụng mẫu; theo requirements.md, technical-design.md và execution-plan.md của k8s-academy; bảo vệ thay đổi của người khác.",
+      "acceptanceCriteria": "Sáu lab có kiểm tra, expected output, cleanup có giới hạn; context guard được kiểm tra; manifests đúng baseline; chưa coi dry-run là smoke test.",
+      "agent": "DevOps",
+      "priority": "P1",
+      "dependencies": [
+        "k8s-academy-mvp:T02"
+      ],
+      "ownedPaths": [
+        "labs",
+        "examples/notes-app",
+        "scripts/labs"
+      ]
+    },
+    {
+      "taskId": "k8s-academy-mvp:T08",
+      "title": "Tích hợp và review nội dung, bảo mật, vận hành",
+      "description": "Tích hợp và review nội dung, bảo mật, vận hành; theo requirements.md, technical-design.md và execution-plan.md của k8s-academy; bảo vệ thay đổi của người khác.",
+      "acceptanceCriteria": "Navigation và scripts tích hợp; đối chiếu đủ 12 bài với 6 lab thật và xác minh AC01; reviewer kỹ thuật và security review xong, lỗi chặn đã xử lý; sửa module khác phải mở task riêng trước khi giao.",
+      "agent": "Orchestrator",
+      "priority": "P1",
+      "dependencies": [
+        "k8s-academy-mvp:T03",
+        "k8s-academy-mvp:T04",
+        "k8s-academy-mvp:T05",
+        "k8s-academy-mvp:T06",
+        "k8s-academy-mvp:T07"
+      ],
+      "ownedPaths": [
+        "apps/web/src/app/layout.tsx",
+        "apps/web/src/app/page.tsx",
+        "apps/web/src/app/labs",
+        "README.md",
+        "docs",
+        "package.json",
+        "package-lock.json",
+        ".github/workflows",
+        "scripts/content"
+      ]
+    },
+    {
+      "taskId": "k8s-academy-mvp:T09",
+      "title": "Bổ sung bộ kiểm thử hành trình và trường hợp lỗi",
+      "description": "Bổ sung bộ kiểm thử hành trình và trường hợp lỗi; theo requirements.md, technical-design.md và execution-plan.md của k8s-academy; bảo vệ thay đổi của người khác.",
+      "acceptanceCriteria": "Unit/component/content/E2E phủ AC cùng fixture âm; tiến độ hỏng/storage blocked, reduced motion/mobile, script context guard được kiểm tra; báo lỗi về owner sửa tuần tự.",
+      "agent": "QA",
+      "priority": "P1",
+      "dependencies": [
+        "k8s-academy-mvp:T08"
+      ],
+      "ownedPaths": [
+        "tests",
+        "apps/web/vitest.config.ts",
+        "apps/web/playwright.config.ts"
+      ]
+    },
+    {
+      "taskId": "k8s-academy-mvp:T10",
+      "title": "Chạy quality gate và ghi handoff nghiệm thu",
+      "description": "Chạy quality gate và ghi handoff nghiệm thu; theo requirements.md, technical-design.md và execution-plan.md của k8s-academy; bảo vệ thay đổi của người khác.",
+      "acceptanceCriteria": "Chạy các script đã được repo xác minh, build và lab integration thật; ghi phiên bản/lệnh/exit code; chỉ chứng nhận MVP khi đủ AC, thiếu môi trường ghi BLOCKED.",
+      "agent": "QA",
+      "priority": "P1",
+      "dependencies": [
+        "k8s-academy-mvp:T09"
+      ],
+      "ownedPaths": [
+        ".ai/reports/k8s-academy-mvp-validation.md",
+        ".ai/memory/handoff.md"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,60 @@
+## Vấn đề thực tế
+
+Bạn có ba manifest ứng dụng và muốn chạy cấu hình học tập khác nhau. Sao chép cả thư mục rồi sửa tên rất dễ để sót selector, cổng hoặc image. Khi có thêm môi trường, sự khác biệt không còn dễ review. Helm và Kustomize là hai công cụ tạo hoặc biến đổi manifest trước khi gửi tới API, giúp quản lý sự lặp lại có chủ đích. Bài này dạy cách đọc đầu ra trước khi triển khai, không coi công cụ đóng gói là cách bỏ qua kiến thức YAML.
+
+Ứng dụng ghi chú đang giữ file trên PVC, vì vậy bài tập cấu hình dùng workload sandbox riêng của lab, không ghi đè Deployment `notes`. Khi thử hai công cụ, cần biết ai là chủ sở hữu tài nguyên nào. Đừng để Helm và một lần apply Kustomize cùng quản lý một object có tên giống nhau rồi kết luận công cụ “tự đổi cấu hình” của nhau.
+
+## Giải thích
+
+Helm chart gồm metadata, giá trị cấu hình và template. Values cung cấp dữ liệu đầu vào để template dựng YAML; chúng không tự có nghĩa với Kubernetes nếu template không dùng. Ví dụ `replicaCount: 2` chỉ thay replica khi chart đưa giá trị đó vào đúng trường. Một typo trong key có thể bị bỏ qua nếu chart không có schema bắt lỗi. Vì thế nhìn file values chưa đủ; cần xem manifest đã render.
+
+```yaml
+replicaCount: 1
+image:
+  repository: notes-app
+  tag: 0.1.0
+service:
+  port: 80
+```
+
+Đây là dữ liệu minh họa theo quy ước chart, không phải resource có `apiVersion` và `kind`. Chart có thể chọn tên khóa hoàn toàn khác. Đọc values và template cùng nhau; không áp file values bằng `kubectl apply`. Thứ tự ưu tiên cấu hình có thể gồm default trong chart, các file `-f` và tham số đặt trực tiếp. Khi có nhiều lớp ghi đè, ghi lại lệnh dùng để tái hiện kết quả.
+
+Kustomize bắt đầu từ các manifest cơ sở và áp các biến đổi có cấu trúc qua `kustomization.yaml`. Một base chứa tài nguyên dùng chung; overlay bổ sung namespace, patch, ảnh hoặc nhãn cho ngữ cảnh cụ thể. Kustomize không dùng cùng cơ chế template của Helm. `resources` là danh sách đường dẫn tài nguyên hoặc base, nên vị trí tương đối và cấu trúc thư mục ảnh hưởng đầu ra.
+
+```yaml
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - deployment.yaml
+  - service.yaml
+namespace: academy-lab
+```
+
+Ví dụ trên giả định các file được tham chiếu nằm cạnh nó, không phải một thư mục đã có sẵn để bạn copy nguyên lệnh deploy. Cả hai công cụ đều có thể tạo YAML đúng cú pháp nhưng lựa chọn resource sai. Render là bước xem xét; schema validation là bước khác; workload hoạt động lại là bước thứ ba. Giữ chuỗi kiểm tra như trong bài YAML giúp tìm lỗi sớm hơn.
+
+## Thực hành
+
+Theo [lab 08](/labs/lab-08), kiểm tra phiên bản Helm và đường dẫn chart/overlay đúng trong repository. Dùng các lệnh render của lab trước khi cài release hoặc apply overlay. `helm template` và `kubectl kustomize` chủ yếu tạo đầu ra cục bộ; chúng không phải bằng chứng cluster chấp nhận resource. Không đưa values chứa Secret thật vào lịch sử shell hoặc bản render để chia sẻ.
+
+```shell
+helm version
+helm template academy-notes labs/lab-08/chart --namespace academy-lab
+kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab kustomize labs/lab-08/overlays/dev
+kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab get deployments,services
+```
+
+Đọc đầu ra render theo năm câu hỏi: resource có tên gì, namespace nào, image nào, selector chọn Pod nào và cổng đích bao nhiêu? So sánh kết quả khi thay một giá trị replica trong phạm vi sandbox. Nếu giá trị không đổi, tìm template hoặc patch chịu trách nhiệm trước khi sửa tài nguyên thật bằng tay. Sau đó dùng bước kiểm tra server-side của lab trên cluster đào tạo trước bước ghi có chủ đích.
+
+Khi triển khai sandbox theo hướng dẫn lab, kiểm tra Deployment riêng xuất hiện và ứng dụng gốc vẫn giữ đúng số replica một. Chart và overlay của lab chỉ tạo Deployment, không tạo Service. Lưu lệnh render cùng đầu vào để người khác tái hiện mà không đoán. Phần dọn dẹp chỉ tác động release hoặc tài nguyên sandbox có ownership rõ ràng; không xóa namespace chứa các bài trước để tiết kiệm thao tác.
+
+## Kết quả mong đợi
+
+Bạn mô tả được khác biệt template theo values và biến đổi từ base. Bạn chỉ ra được thay đổi manifest cuối cùng từ một thay đổi đầu vào nhỏ, phân biệt chart version với app image tag và biết tại sao kết quả render cần review. Nếu Helm chưa cài, báo phần Helm chưa chạy thay vì lấy một manifest viết tay làm bằng chứng tương đương.
+
+## Lỗi thường gặp
+
+Values đúng YAML nhưng sai tên key có thể không ảnh hưởng chart. Patch không khớp mục tiêu có thể thất bại hoặc không tạo kết quả bạn tưởng. Namespace có trong lệnh không tự sửa mọi trường namespace hoặc tham chiếu hardcode đã có trong manifest. Không tải chart từ một repository không rõ nguồn chỉ vì tên giống công nghệ cần học. Công cụ đóng gói vẫn có thể tạo quyền rộng, hook hoặc resource phạm vi cluster; luôn review trước khi chạy.
+
+## Nguồn đối chiếu
+
+[Helm values files](https://helm.sh/docs/chart_template_guide/values_files/) và [Kustomize với kubectl](https://kubernetes.io/docs/tasks/manage-kubernetes-objects/kustomization/) giải thích cơ chế tạo cấu hình. Xem thêm [helm-values](/reference/helm-values) và [kustomize-resources](/reference/kustomize-resources).

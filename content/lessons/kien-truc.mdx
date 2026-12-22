@@ -1,0 +1,41 @@
+## Vấn đề thực tế
+
+Bạn gửi một Deployment lên API server và nhận thông báo thành công. Vài giây sau chưa thấy ứng dụng trả lời. Điều này không mâu thuẫn: server đã chấp nhận yêu cầu, còn việc tạo Pod, chọn node, chuẩn bị mạng, tải image và khởi động tiến trình diễn ra qua nhiều thành phần. Biết ai phụ trách bước nào giúp bạn tìm bằng chứng thay vì liên tục apply cùng một tệp.
+
+Hãy chia hành trình ứng dụng ghi chú thành chuỗi nhỏ: mô tả được lưu, controller tạo đối tượng phụ thuộc, scheduler chọn nơi chạy, kubelet làm việc với runtime, rồi container mới bắt đầu phục vụ. Nếu một bước mắc kẹt, các bước sau không thể tự hoàn tất. Giao diện mô phỏng giúp quan sát chuỗi này ở tốc độ học tập; thời gian và thứ tự chi tiết trên cluster thật có thể khác.
+
+## Giải thích
+
+Control plane quản lý trạng thái cluster. API server là cửa vào API; etcd giữ dữ liệu trạng thái của cluster; controller theo dõi tài nguyên và thực hiện vòng điều hòa; scheduler tìm node phù hợp cho Pod chưa được gán. Node chạy kubelet, container runtime và các thành phần mạng cần thiết. Các thành phần này phối hợp qua API và cơ chế theo dõi, không phải một chương trình trung tâm tự trực tiếp chạy mọi container.
+
+Với Deployment, có thêm quan hệ sở hữu quan trọng: Deployment quản lý ReplicaSet, ReplicaSet duy trì Pod. Khi một Pod do ReplicaSet quản lý bị mất, controller có thể tạo Pod thay thế để khôi phục số lượng mong muốn. Pod mới có định danh mới; nó không phải Pod cũ sống lại. Do đó không thiết kế ứng dụng dựa trên một tên Pod hay IP Pod cố định.
+
+Vòng điều hòa so sánh desired state với trạng thái quan sát, đưa ra hành động rồi tiếp tục quan sát. Hệ thống không đảm bảo mọi thay đổi xảy ra tức thì. Trong cửa sổ đang tạo container, số replica hiện tại, số sẵn sàng và số mong muốn có thể khác nhau. Sự khác biệt chỉ trở thành vấn đề cần xử lý khi có tín hiệu lỗi, thiếu tài nguyên hoặc vượt thời gian chờ phù hợp với bài tập.
+
+Lỗi cũng chia theo tầng. Không gọi được API khiến kubectl không đọc trạng thái. Pod chưa có node gợi ý kiểm tra scheduling. Pod có node nhưng image lỗi gợi ý kiểm tra tên image hoặc đường nạp image. Container chạy rồi thoát gợi ý xem exit code và log. Service không đưa request tới Pod cần kiểm tra selector, readiness và cổng; đây là vấn đề khác với scheduler.
+
+## Thực hành
+
+Sau khi [lab 01](/labs/lab-01) tạo cluster, quan sát control plane và node:
+
+```shell
+kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy get nodes
+kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n kube-system get pods
+kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab get events --sort-by=.metadata.creationTimestamp
+```
+
+Tên Pod hệ thống thay đổi theo cách cài đặt, nên không cần học thuộc một danh sách đầu ra cố định. Đọc cột namespace, tên và trạng thái, rồi ghép chúng với vai trò đã học. Không chỉnh hay xóa tài nguyên `kube-system` để kiểm tra giả thuyết. Bài tập chỉ cần quan sát; các thao tác tạo lỗi được giới hạn ở tài nguyên ứng dụng của những lab sau.
+
+Mở mô phỏng reconciliation trên trang bài. Trước mỗi bước, dự đoán controller sẽ làm gì nếu mong muốn là ba và quan sát hiện chỉ có hai. Sau đó tiến một bước và so sánh. Tiếp tục với tình huống đã đủ bản sao: hành động hợp lý có thể là chờ hoặc quan sát, chứ không phải luôn tạo thêm. Viết bằng một câu vì sao mở thêm tab trình duyệt không làm tăng replica ứng dụng.
+
+## Kết quả mong đợi
+
+Bạn vẽ được đường đi từ manifest tới container bằng năm hoặc sáu ô, giải thích được vai trò scheduler và kubelet, đồng thời phân biệt control plane với workload ứng dụng. Bạn hiểu thông báo apply thành công xác nhận việc API chấp nhận thay đổi, không phải kết quả HTTP của ứng dụng. Khi sang bài Pod, bạn có thể đọc trạng thái theo bước thay vì coi mọi trạng thái khác Running là cùng một lỗi.
+
+## Lỗi thường gặp
+
+Không nhầm scheduler là thành phần khởi động container. Không nhầm dữ liệu etcd với nội dung file ghi chú bên trong ứng dụng. Tạo replica không tự sao lưu volume của bạn. Khi máy tính ngủ hoặc Docker dừng, cluster kind có thể không phục vụ; đây không phải bằng chứng controller tự phục hồi được một máy chủ đang tắt. Mô hình học giúp hiểu trách nhiệm, nhưng không thay thế thiết kế sẵn sàng cao cho hệ thống thật.
+
+## Đọc tiếp
+
+[Các thành phần cluster](https://kubernetes.io/docs/concepts/overview/components/), [controllers](https://kubernetes.io/docs/concepts/architecture/controller/) và [scheduler](https://kubernetes.io/docs/concepts/scheduling-eviction/kube-scheduler/) là các nguồn chính thức để tra sâu.

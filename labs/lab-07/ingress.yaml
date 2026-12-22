@@ -1,0 +1,24 @@
+apiVersion: "networking.k8s.io/v1"
+kind: "Ingress"
+metadata:
+  name: "notes-ingress"
+  namespace: "academy-lab"
+  labels:
+    "academy.k8s.io/training": "true"
+  annotations:
+    "traefik.ingress.kubernetes.io/router.entrypoints": "web"
+spec:
+  ingressClassName: "academy-traefik"
+  rules:
+    -
+      host: "notes.academy.test"
+      http:
+        paths:
+          -
+            path: "/"
+            pathType: "Prefix"
+            backend:
+              service:
+                name: "notes"
+                port:
+                  number: 80

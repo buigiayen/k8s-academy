@@ -1,0 +1,61 @@
+## Vấn đề thực tế
+
+Deployment phù hợp cho nhiều workload chạy liên tục, nhưng không phải mọi việc đều có cùng vòng đời. Một dịch vụ có thể cần danh tính Pod ổn định và volume riêng cho từng bản; một tác vụ kiểm tra dữ liệu lại chỉ cần chạy xong rồi kết thúc. StatefulSet và Job thể hiện hai loại mong muốn ấy. Bài cuối mở rộng cách chọn controller thay vì cố dùng Deployment cho mọi tình huống.
+
+Trong [lab 10](/labs/lab-10), các resource dành riêng là StatefulSet `notes-stateful`, headless Service `notes-headless` và Job `academy-check`. Chúng không thay Deployment `notes` đã học. Dù dùng cùng image ứng dụng cho một phần demo, mỗi replica lưu file riêng vẫn không tự trở thành một cụm cơ sở dữ liệu có sao chép hay bầu leader. Controller quản lý vòng đời; tính đúng của dữ liệu thuộc thiết kế ứng dụng.
+
+## Giải thích
+
+StatefulSet cung cấp tên Pod theo ordinal và danh tính mạng gắn với Service điều phối. Với `volumeClaimTemplates`, mỗi Pod có claim riêng theo template. Khi Pod được thay thế, mối liên hệ tới danh tính và lưu trữ được giữ theo cơ chế của StatefulSet. Điều này khác Deployment nơi Pod có thể thay nhau mà ứng dụng thường không nên dựa vào tên cụ thể.
+
+Headless Service có `clusterIP: None`, cho phép DNS trả thông tin endpoint theo mô hình phù hợp thay vì một IP ảo Service thông thường. Trường `serviceName` của StatefulSet tham chiếu Service quản lý danh tính mạng; việc đặt tên trường ấy không tự tạo Service. DNS và readiness vẫn có những điều kiện cần đọc, vì thế không yêu cầu phân giải tên Pod thành công trước khi tài nguyên mạng và Pod đã sẵn sàng theo cấu hình.
+
+```yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: notes-headless
+  namespace: academy-lab
+spec:
+  clusterIP: None
+  selector:
+    app: notes-stateful
+  ports:
+    - name: http
+      port: 80
+      targetPort: 8080
+```
+
+StatefulSet có chính sách thứ tự tạo/cập nhật Pod và giữ PVC theo cấu hình. Đừng suy ra dữ liệu chắc chắn bị xóa hoặc chắc chắn được giữ trong mọi trường hợp chỉ từ tên controller. Cần đọc PVC retention policy, reclaim policy và StorageClass cụ thể. Bài chỉ kiểm tra vòng đời trong cluster đào tạo đang tồn tại, không chứng minh phục hồi sau mất host hay xóa cluster.
+
+Job mô tả một lượng công việc hữu hạn cần hoàn tất thành công. Pod của Job có thể được tạo lại khi lỗi theo chính sách; ứng dụng phải chịu được khả năng thực thi lại. `backoffLimit` giới hạn số lần retry theo cơ chế Job, không phải timeout tính bằng giây. Nếu cần chặn tác vụ chạy quá lâu, xem thêm giới hạn thời gian thích hợp. Một Job Complete nghĩa là tiến trình kết thúc thành công theo điều kiện Job, không tự chứng minh mọi biến đổi nghiệp vụ đều chính xác.
+
+## Thực hành
+
+Theo lab, quan sát StatefulSet cùng Service và claim riêng:
+
+```shell
+kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab get statefulset notes-stateful
+kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab get service notes-headless
+kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab get pods,pvc
+kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab get job academy-check
+kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab logs job/academy-check --tail=50
+```
+
+Ghi tên Pod ordinal và PVC hiện hữu sau khi triển khai. Lab10 không yêu cầu thay Pod; hãy kiểm tra đúng claim gắn vào từng Pod và đọc mối liên hệ với volumeClaimTemplates. Không dùng việc PVC còn trong danh sách để kết luận đã kiểm tra phục hồi sau sự cố. Nếu tự thực hiện bài thử lưu dữ liệu riêng, chỉ dùng dữ liệu giả và đọc lại từ đúng replica đang đánh giá; Service chọn nhiều replica có thể đưa bạn tới file khác.
+
+Với Job, đọc trạng thái Active/Succeeded/Failed, conditions và log kết thúc. Bài kiểm tra mẫu không dùng dữ liệu thật và phải có kết quả mong đợi rõ. Đừng cố apply lại một Job cùng tên đã hoàn tất rồi mong nó tự chạy lại như một lệnh shell mới. Việc chạy lại cần một đối tượng hoặc quy trình có chủ đích và tuân theo phần dọn dẹp/ownership của lab.
+
+Tự chọn controller cho ba trường hợp: API stateless chạy liên tục, bộ worker cần danh tính ổn định và tác vụ kiểm tra một lần. Giải thích điều kiện lựa chọn thay vì chỉ học thuộc tên. Nếu muốn chạy theo lịch, CronJob là chủ đề tiếp theo, nhưng lịch không miễn trừ nhu cầu chống trùng lặp và xử lý lỗi của tác vụ. Phạm vi bài hiện tại tập trung vào nền tảng để bạn đọc những công cụ ấy an toàn hơn.
+
+## Kết quả mong đợi
+
+Bạn chỉ được `serviceName`, headless Service, Pod ordinal và claim riêng trong ví dụ StatefulSet. Bạn đọc được kết quả Job và phân biệt hoàn tất với đang phục vụ. Bạn giải thích được vì sao StatefulSet không tự biến ứng dụng JSON thành database phân tán, và vì sao tác vụ phải xem xét chạy lại dù mục tiêu là “một lần”. Bằng chứng ghi rõ điều đã kiểm tra và điều chưa bao phủ.
+
+## Lỗi thường gặp
+
+Thiếu headless Service làm mô hình danh tính mạng chưa đầy đủ. Selector không khớp nhãn Pod khiến Service chọn sai hoặc không chọn backend. Xóa PVC để làm lại bài có thể xóa dữ liệu; chỉ dùng bước dọn đã ghi rõ tài nguyên đào tạo. Đừng dùng `backoffLimit` để đo thời gian chờ. [statefulset-service](/reference/statefulset-service) và [job-backoff](/reference/job-backoff) hỗ trợ đọc hai trường dễ nhầm.
+
+## Nguồn đối chiếu
+
+[StatefulSet](https://kubernetes.io/docs/concepts/workloads/controllers/statefulset/), [headless Service](https://kubernetes.io/docs/concepts/services-networking/service/#headless-services) và [Job](https://kubernetes.io/docs/concepts/workloads/controllers/job/) mô tả các quy tắc vòng đời cần đối chiếu.

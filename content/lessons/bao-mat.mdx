@@ -1,0 +1,52 @@
+## Vấn đề thực tế
+
+Ứng dụng đã chạy, giữ dữ liệu và cập nhật được. Câu hỏi tiếp theo là nó cần quyền gì, người học có thể tác động tới đâu và lưu lượng nào nên được chấp nhận. Namespace giúp tổ chức tài nguyên, ServiceAccount cung cấp danh tính workload, RBAC cấp quyền API và NetworkPolicy mô tả chính sách mạng. Những thành phần ấy xử lý các lớp khác nhau; không thay thế lẫn nhau.
+
+Ứng dụng ghi chú chỉ cần phục vụ HTTP và ghi file cục bộ đã mount. Nó không cần liệt kê Secret hay chỉnh Deployment qua Kubernetes API. Vì vậy mục tiêu của bài là nhận diện quyền không cần thiết thay vì cấp một vai trò quản trị để mọi lỗi biến mất. Tất cả ví dụ chỉ dùng dữ liệu giả trong namespace `academy-lab`, không sử dụng quyền hay token của hệ thống thật.
+
+## Giải thích
+
+Namespace phân vùng tên cho nhiều tài nguyên như Pod, Service và ConfigMap. Một số tài nguyên như Node, PersistentVolume hay StorageClass có phạm vi cluster. Do đó gắn `-n academy-lab` không biến mọi thao tác thành thao tác bị giới hạn an toàn trong namespace. Trước khi chạy một lệnh, bạn vẫn phải hiểu loại tài nguyên và tác động của nó.
+
+ServiceAccount là danh tính dành cho tiến trình trong Pod. Trường `serviceAccountName` chọn ServiceAccount cùng namespace. Nếu workload không cần gọi API, có thể tắt tự mount token bằng `automountServiceAccountToken: false`. Điều này giảm một khả năng tiếp cận không cần thiết, nhưng không đồng nghĩa container đã an toàn trước mọi kiểu tấn công hoặc bị chặn hoàn toàn khỏi mạng.
+
+Ví dụ tối thiểu tạo danh tính, chưa cấp quyền API:
+
+```yaml
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: notes-reader
+  namespace: academy-lab
+automountServiceAccountToken: false
+```
+
+Role mô tả quyền trên tài nguyên namespace; RoleBinding gắn vai trò với chủ thể. ClusterRole có thể biểu diễn quyền rộng hơn hoặc được dùng lại thông qua binding phù hợp. RBAC theo mô hình cấp quyền cộng dồn, nên không thể thêm một Role “deny” để thu hồi một quyền đã được cấp từ binding khác. Khi kiểm tra, cần phân biệt quyền của người đang chạy kubectl với quyền của ServiceAccount mà workload dùng.
+
+NetworkPolicy là lớp khác: nó chọn Pod và mô tả ingress/egress theo khả năng thực thi của plugin mạng. Chỉ tạo resource không chứng minh traffic đã bị chặn. Cluster cần thành phần mạng hỗ trợ chính sách; môi trường kind mặc định không được bài này chứng nhận đã thực thi NetworkPolicy. Vì vậy lab chỉ kiểm tra quyền API cơ bản và bài giải thích giới hạn; thực hành chặn mạng đầy đủ thuộc phần nâng cao mở rộng.
+
+## Thực hành
+
+Theo [lab 06](/labs/lab-06), kiểm tra danh tính và các binding đã được giới hạn cho namespace đào tạo:
+
+```shell
+kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab get serviceaccounts
+kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab get roles,rolebindings
+kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab auth can-i get pods
+```
+
+Lệnh cuối kiểm tra chủ thể hiện tại của kubectl. Để kiểm tra danh tính workload, lab dùng `--as=system:serviceaccount:academy-lab:notes-reader` với người gọi có quyền impersonate trong cluster đào tạo. Nếu API từ chối impersonation, ghi nhận giới hạn quyền; không xin hoặc cấp cluster-admin tùy tiện chỉ để ra kết quả mong muốn. Khi có quyền kiểm tra, đối chiếu thao tác được cho phép với thao tác không được cấp.
+
+Tự lập bảng cho ứng dụng: đọc file `/data/notes.json`, nghe HTTP, gọi Kubernetes API, đọc Secret và kết nối mạng ra ngoài. Đánh dấu hành vi thật sự cần, rồi ghi cấu hình hoặc cơ chế chịu trách nhiệm cho mỗi hành vi. Bạn sẽ thấy RBAC không điều khiển quyền ghi file Linux và NetworkPolicy không quyết định người dùng có được sửa ConfigMap qua API hay không.
+
+## Kết quả mong đợi
+
+Bạn phân biệt được phạm vi namespace, danh tính workload, quyền API và chính sách traffic. Bạn giải thích được vì sao ứng dụng ghi chú không cần quyền quản trị cluster, và chỉ ra giới hạn của bằng chứng `auth can-i`: nó trả lời câu hỏi quyền cho thao tác và chủ thể cụ thể, không chứng minh toàn hệ thống an toàn. Phần hoàn thành lab cần ghi cả trường hợp bị từ chối đúng mong muốn.
+
+## Lỗi thường gặp
+
+Không nhầm ServiceAccount với tài khoản đăng nhập khóa học. Không dựa vào tên “reader” để suy ra quyền; đọc Role và binding thực tế. Không chạy thử trên cluster công ty dù chỉ là một lệnh cấp role nhỏ. Không tuyên bố NetworkPolicy đã bảo vệ mạng chỉ vì `kubectl get networkpolicy` thấy đối tượng. Nếu chuẩn bị môi trường nhiều người học dùng chung, cần thiết kế isolation, quota và quản trị danh tính riêng ngoài phạm vi MVP.
+
+## Đọc tiếp
+
+[RBAC](https://kubernetes.io/docs/reference/access-authn-authz/rbac/), [ServiceAccount](https://kubernetes.io/docs/concepts/security/service-accounts/) và [NetworkPolicy](https://kubernetes.io/docs/concepts/services-networking/network-policies/) là nguồn đối chiếu. [Tra cứu serviceAccountName](/reference/serviceaccount) ghi vị trí cấu hình trong Pod template.

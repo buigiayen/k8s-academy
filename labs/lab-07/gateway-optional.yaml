@@ -1,0 +1,51 @@
+apiVersion: "gateway.networking.k8s.io/v1"
+kind: "GatewayClass"
+metadata:
+  name: "academy-gateway"
+  labels:
+    "academy.k8s.io/training": "true"
+spec:
+  controllerName: "traefik.io/gateway-controller"
+---
+apiVersion: "gateway.networking.k8s.io/v1"
+kind: "Gateway"
+metadata:
+  name: "notes-gateway"
+  namespace: "academy-lab"
+  labels:
+    "academy.k8s.io/training": "true"
+spec:
+  gatewayClassName: "academy-gateway"
+  listeners:
+    -
+      name: "http"
+      protocol: "HTTP"
+      port: 8000
+      allowedRoutes:
+        namespaces:
+          from: "Same"
+---
+apiVersion: "gateway.networking.k8s.io/v1"
+kind: "HTTPRoute"
+metadata:
+  name: "notes-route"
+  namespace: "academy-lab"
+  labels:
+    "academy.k8s.io/training": "true"
+spec:
+  parentRefs:
+    -
+      name: "notes-gateway"
+  hostnames:
+    - "notes.academy.test"
+  rules:
+    -
+      matches:
+        -
+          path:
+            type: "PathPrefix"
+            value: "/"
+      backendRefs:
+        -
+          name: "notes"
+          port: 80

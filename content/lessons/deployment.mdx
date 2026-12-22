@@ -1,0 +1,67 @@
+## Vấn đề thực tế
+
+Một Pod ghi chú đã chạy, nhưng việc tự tạo lại nó mỗi lần lỗi làm bạn quay về cách vận hành thủ công ban đầu. Bạn còn cần tăng số bản sao và cập nhật image mà không viết một tệp Pod cho mỗi bản. Deployment giải quyết nhóm vấn đề này bằng một Pod template và chính sách cập nhật, kết hợp với ReplicaSet để duy trì số Pod mong muốn.
+
+Điều quan trọng là giới hạn của giải pháp: tăng replica chỉ nhân bản tiến trình ứng dụng theo template. Ứng dụng ghi chú đang ghi file cục bộ, nên hai Pod có thể có hai bộ dữ liệu khác nhau. Chúng ta dùng hai replica để quan sát controller và luồng mạng; khi thực hành lưu trữ file ở bài sau sẽ quay về một replica theo hướng dẫn lab. Đừng coi nhiều Pod là một cơ sở dữ liệu phân tán.
+
+## Giải thích
+
+Deployment có selector chọn Pod thông qua nhãn. Nhãn dưới `spec.template.metadata.labels` phải đáp ứng selector của Deployment. Template mô tả Pod sẽ được tạo, trong khi metadata ở gốc đặt tên cho chính Deployment. Hai vị trí metadata phục vụ hai loại đối tượng; đặt nhãn ở gốc không tự gắn nhãn ấy cho các Pod con.
+
+Ví dụ sau tập trung vào cấu trúc cốt lõi. Các lab bổ sung tài nguyên và probes khi đến đúng chủ đề:
+
+```yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: notes
+  namespace: academy-lab
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: notes
+  template:
+    metadata:
+      labels:
+        app: notes
+    spec:
+      containers:
+        - name: notes
+          image: notes-app:0.1.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+```
+
+Khi template thay đổi, Deployment có thể tạo ReplicaSet mới để thực hiện rollout. Thay `spec.replicas` là điều chỉnh quy mô, không phải thay nội dung Pod template. Controller liên tục quan sát để đưa số lượng về mong muốn, nhưng vẫn có thể bị chặn bởi thiếu tài nguyên, image lỗi hoặc cấu hình không hợp lệ. Tự phục hồi nghĩa là tự thực hiện hành động theo điều kiện; nó không sửa lỗi code ứng dụng thay bạn.
+
+Với API `apps/v1`, selector Deployment không phải trường bạn tùy ý đổi sau khi tạo. Vì vậy hãy chọn nhãn ổn định cho danh tính ứng dụng, tránh dùng nhãn phiên bản làm selector chính nếu bạn muốn những phiên bản khác nhau cùng thuộc một Deployment. Có thể thêm nhãn phụ để quan sát phiên bản mà không làm thay đổi tập Pod được quản lý.
+
+## Thực hành
+
+Thực hiện [lab 02](/labs/lab-02), sau đó quan sát các tầng tài nguyên:
+
+```shell
+kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab get deployments
+kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab get replicasets
+kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab get pods -l app=notes
+kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab rollout status deployment/notes --timeout=120s
+```
+
+Quan sát quá trình tạo Pod ban đầu trong lab, ghi số lượng mong muốn, danh sách Pod và thời điểm chúng đạt Ready. Lab02 không yêu cầu xóa hoặc làm hỏng Pod. Để học trường hợp mất một bản sao, mở mô phỏng reconciliation, bấm “Giả lập mất một Pod” và dự đoán controller sẽ làm gì trước khi chạy từng bước. Phân biệt bằng chứng tạo Pod đã quan sát trên cluster với tình huống phục hồi được minh họa trong mô phỏng.
+
+Tìm [replicas](/reference/replicas) và [selector](/reference/selector) trong thư viện. Đọc kiểu dữ liệu trước khi sửa. Nếu dùng lệnh scale cho thử nghiệm, nhớ cập nhật manifest nguồn hoặc quay về trạng thái ban đầu theo lab; lần apply tiếp theo có thể ghi lại con số nằm trong file. Ghi cả thay đổi tạm thời lẫn hành vi quan sát vào sổ học.
+
+## Kết quả mong đợi
+
+Deployment có số replica Ready khớp yêu cầu sau khi hoàn tất. Bạn giải thích được chuỗi Deployment → ReplicaSet → Pod, biết phân biệt thay container, thay Pod và tạo ReplicaSet mới. Bạn cũng nêu được ít nhất một trường hợp controller không thể tự hoàn tất mong muốn: ví dụ không node nào có đủ tài nguyên đã request. Đó là nền tảng cho bài scheduling.
+
+## Lỗi thường gặp
+
+Selector không khớp nhãn template làm yêu cầu bị từ chối hoặc tài nguyên không chọn đúng đối tượng tùy loại resource. Không tự chỉnh ReplicaSet do Deployment quản lý để “sửa lâu dài”. Khi ứng dụng luân phiên trả các ghi chú khác nhau ở nhiều replica, kiểm tra nơi lưu dữ liệu trước khi nghi Service chọn sai Pod. Nếu rollout chưa thành công, mở describe và Events thay vì tiếp tục tăng replica để chữa lỗi image.
+
+## Đọc tiếp
+
+[Deployment Kubernetes 1.36](https://v1-36.docs.kubernetes.io/docs/concepts/workloads/controllers/deployment/) mô tả quản lý ReplicaSet và cập nhật ứng dụng.

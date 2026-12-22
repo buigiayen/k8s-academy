@@ -1,0 +1,64 @@
+## Vấn đề thực tế
+
+Lưu lượng tăng khiến ứng dụng phản hồi chậm, nhưng giữ nhiều Pod khi rảnh lại tiêu tốn tài nguyên. HorizontalPodAutoscaler điều chỉnh số replica của workload dựa trên metric và chính sách. Bài này giúp bạn đọc một quyết định scale, điều kiện tiên quyết và giới hạn của mô hình. Không biến câu “có HPA” thành lời hứa rằng mọi đợt tăng tải sẽ được xử lý tức thì.
+
+Chúng ta dùng Deployment stateless `notes-scale` riêng trong [lab 09](/labs/lab-09). Không gắn HPA vào Deployment `notes` đang dùng một file JSON trên PVC. Nhiều tiến trình cùng ghi file không có phối hợp có thể làm mất dữ liệu dù HPA vận hành đúng. Tách workload thử nghiệm cho phép quan sát scaling mà không trộn bài toán nhất quán dữ liệu vào cơ chế điều khiển.
+
+## Giải thích
+
+HPA tham chiếu đối tượng scale qua `scaleTargetRef`, quan sát metric rồi đề xuất replica trong khoảng min/max. Với mục tiêu CPU Utilization, phần trăm liên quan đến CPU request của các container được tính, không phải phần trăm CPU toàn máy. Thiếu request cần thiết có thể làm không tính được metric sử dụng cho Pod đó. Resource metrics thường cần Metrics API do thành phần như Metrics Server cung cấp; Kubernetes API cơ bản có sẵn không đồng nghĩa metrics đã có.
+
+```yaml
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: notes-scale
+  namespace: academy-lab
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: notes-scale
+  minReplicas: 1
+  maxReplicas: 3
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 60
+```
+
+Một phép tính minh họa là lấy replica hiện tại nhân tỉ lệ metric hiện tại trên mục tiêu rồi làm tròn lên. Nếu có hai replica, CPU sử dụng 90% request và mục tiêu 60%, đề xuất đơn giản là ba. Controller thật còn xét tolerance, Pod chưa sẵn sàng, metric thiếu, nhiều metric, giới hạn tốc độ và cửa sổ ổn định. Vì thế mô phỏng dùng công thức minh họa không phải bản sao đầy đủ thuật toán trong mọi trường hợp.
+
+HPA không tạo thêm node. Khi nó yêu cầu ba Pod mà cluster chỉ đủ tài nguyên cho hai, Pod còn lại có thể Pending. HPA cũng không làm ứng dụng mới khởi động nhanh hơn; startup, readiness và lịch scheduling vẫn quan trọng. Scale down có thể được ổn định để tránh dao động theo số đo ngắn hạn. Không yêu cầu replica giảm ngay sau một lần dừng tải rồi kết luận autoscaler hỏng.
+
+## Thực hành
+
+Làm phần tiên quyết metrics trước workload tạo tải. Kiểm tra:
+
+```shell
+kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy get apiservice v1beta1.metrics.k8s.io
+kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab top pods
+kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab get hpa
+kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab describe hpa notes-scale
+```
+
+Nếu Metrics API không hoạt động, ghi lại lỗi và condition của HPA. Không đổi metrics thành số giả để tạo một ảnh chụp “đạt”. Theo lab, xem requests của `notes-scale`, tạo tải giới hạn thời gian và quan sát desired/current replica cùng các conditions. Đọc trạng thái Deployment để biết Pod mới đã Ready chưa, thay vì chỉ nhìn con số replicas do autoscaler mong muốn.
+
+Mở mô phỏng HPA. Thử hai workload có cùng mức CPU tuyệt đối nhưng request khác nhau, dự đoán utilization và quyết định scale. Sau đó mô phỏng thiếu metrics. Hệ thống phải báo thiếu dữ liệu, không suy đoán CPU bằng không để đưa đề xuất theo metric. Nếu số replica hiện tại đã nằm trong min/max, thiếu số đo có thể khiến nó giữ nguyên; nếu nằm ngoài khoảng đó, HPA vẫn có thể điều chỉnh về giới hạn mà không cần phép tính metric. Ghi một ví dụ cùng min/max rồi so với điều kiện thật trong lab.
+
+Khi dừng tải, giữ thời gian quan sát theo hướng dẫn để nhìn scale down. Không tiếp tục chạy vòng request vô hạn khi chuyển sang bài khác. Workload và công cụ tạo tải chỉ thuộc sandbox của lab, không dùng endpoint sản xuất. Trước và sau thử nghiệm, xác nhận Deployment `notes` gốc không bị đổi replica để bảo vệ thiết kế dữ liệu file của các bài trước.
+
+## Kết quả mong đợi
+
+Bạn giải thích được target CPU dựa trên request, phân biệt desired với current/Ready và nêu được ít nhất hai điều kiện chặn mở rộng thành công. Khi backend metrics thiếu, báo phần kiểm chứng autoscaling chưa thực hiện. Khi có backend, bằng chứng gồm metric, điều kiện HPA, sự thay đổi replica theo tải và quá trình quay lại trạng thái ổn định; không chỉ có resource HPA được tạo.
+
+## Lỗi thường gặp
+
+`unknown` trong cột metric không có nghĩa ứng dụng dùng 0 CPU. Tăng maxReplicas không chữa thiếu dung lượng node hay image lỗi. Cùng apply một manifest cố định replicas lặp lại có thể tranh điều khiển với HPA; cần xác định cơ chế nào là nguồn mong muốn tại thời điểm thử. Không đặt request cực nhỏ chỉ để utilization trông cao. Chọn cấu hình dựa trên phép đo và hành vi, không dựa trên việc đồ thị chuyển động đẹp.
+
+## Nguồn đối chiếu
+
+[Horizontal Pod Autoscaling](https://kubernetes.io/docs/concepts/workloads/autoscaling/horizontal-pod-autoscale/) mô tả điều kiện và thuật toán. [Tra cứu metrics](/reference/hpa-metrics) và [maxReplicas](/reference/hpa-max) hỗ trợ đọc cấu hình.

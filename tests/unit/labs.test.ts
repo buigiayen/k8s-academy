@@ -1,0 +1,24 @@
+import {describe,it,expect} from "vitest";import fs from "node:fs/promises";import os from "node:os";import path from "node:path";import http from "node:http";import {assertContext,assertResourceOwner,assertTrainingTarget,validateManifest,validateLabFiles} from "../../scripts/labs/validation";
+it("refuses adoption of an unmanaged same-name resource",()=>{expect(()=>assertResourceOwner("notes","")).toThrow("BLOCKED");expect(()=>assertResourceOwner("notes","true")).not.toThrow();});
+it("refuses a same-named context mapped to a remote API",()=>{const nodes=[{metadata:{name:"k8s-academy-control-plane"},spec:{providerID:"kind://docker/k8s-academy/k8s-academy-control-plane"}}];expect(()=>assertTrainingTarget(nodes,"https://production.example:6443","6443","k8s-academy")).toThrow("BLOCKED");expect(()=>assertTrainingTarget(nodes,"https://127.0.0.1:54321","54321","k8s-academy")).not.toThrow();});
+describe("lab safety and manifests",()=>{it("rejects production or ambiguous contexts",()=>{expect(()=>assertContext("production")).toThrow("BLOCKED");expect(()=>assertContext("")).toThrow();expect(()=>assertContext("kind-k8s-academy\n")).not.toThrow();});it("validates actual scoped lab manifests",()=>{expect(validateLabFiles(process.cwd())).toBe(9);});it("rejects syntactically valid invalid deployment",()=>{expect(()=>validateManifest({apiVersion:"apps/v1",kind:"Deployment",metadata:{name:"notes",namespace:"academy-lab"},spec:{replicas:-1}})).toThrow("replicas");});it("refuses cross-namespace resource and wildcard roles",()=>{expect(()=>validateManifest({apiVersion:"v1",kind:"Service",metadata:{name:"notes",namespace:"default"}})).toThrow("namespace");expect(()=>validateManifest({apiVersion:"rbac.authorization.k8s.io/v1",kind:"Role",metadata:{name:"r",namespace:"academy-lab"},rules:[{verbs:["*"]}]})).toThrow("Wildcard");});});
+describe("demo Notes HTTP and persistence",()=>{it("stores a dummy note across server restart and rejects invalid input",async()=>{
+ // Server is plain JavaScript with no dependencies. Import in test rather than spawning an unmanaged process.
+ const {createNotesServer}=await import("../../examples/notes-app/server.mjs");
+ const dir=await fs.mkdtemp(path.join(os.tmpdir(),"academy-notes-test-"));let server=await createNotesServer({dataDir:dir});
+ const listen=async()=>{await new Promise<void>(r=>server.listen(0,"127.0.0.1",r));const addr=server.address();if(!addr||typeof addr==="string")throw new Error("No address");return "http://127.0.0.1:"+addr.port;};
+ const close=()=>new Promise<void>((resolve,reject)=>server.close(e=>e?reject(e):resolve()));
+ try{let base=await listen();expect((await fetch(base+"/readyz")).status).toBe(200);
+ expect((await fetch(base+"/healthz")).status).toBe(200);
+ expect((await fetch(base+"/api/notes",{method:"POST",headers:{"Content-Type":"application/json"},body:'{"text":""}'})).status).toBe(400);
+ expect((await fetch(base+"/api/notes",{method:"POST",headers:{"Content-Type":"application/json"},body:'{broken'})).status).toBe(400);
+ expect((await fetch(base+"/api/notes",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({text:"x".repeat(5000)})})).status).toBe(413);
+ expect((await fetch(base+"/")).status).toBe(200);
+ const vietnamese="Tiếng Việt qua hai TCP chunks";const payload=Buffer.from(JSON.stringify({text:vietnamese}));const split=payload.indexOf(Buffer.from("ế"))+1;
+ const splitResult=await new Promise<{status:number;body:string}>((resolve,reject)=>{const req=http.request(base+"/api/notes",{method:"POST",headers:{"Content-Type":"application/json","Content-Length":payload.length}},res=>{let body="";res.setEncoding("utf8");res.on("data",c=>body+=c);res.on("end",()=>resolve({status:res.statusCode||0,body}));});req.on("error",reject);req.write(payload.subarray(0,split));setTimeout(()=>req.end(payload.subarray(split)),10);});expect(splitResult.status).toBe(201);expect(JSON.parse(splitResult.body).text).toBe(vietnamese);
+ const xss="<img src=x onerror=alert(1)>";await fetch(base+"/api/notes",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({text:xss})});const html=await(await fetch(base+"/")).text();expect(html).not.toContain(xss);expect(html).toContain("li.textContent=n.text");
+ const posted=await fetch(base+"/api/notes",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({text:"dummy-persistence"})});expect(posted.status).toBe(201);const note=await posted.json();expect(note.text).toBe("dummy-persistence");expect(note.id).toBeTruthy();
+ await close();server=await createNotesServer({dataDir:dir});base=await listen();expect((await (await fetch(base+"/api/notes")).json()).some((n:{text:string})=>n.text==="dummy-persistence")).toBe(true);
+ expect((await fetch(base+"/not-found")).status).toBe(404);
+ }finally{await close();/* temp dir intentionally retained, no recursive delete */}}
+ );});

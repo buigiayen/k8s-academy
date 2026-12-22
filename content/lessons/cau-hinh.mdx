@@ -1,0 +1,57 @@
+## Vấn đề thực tế
+
+Bạn muốn đổi dòng chào trên ứng dụng ghi chú mà không xây lại image. Đưa mọi khác biệt môi trường vào code khiến một thay đổi nhỏ phải đi qua toàn bộ quá trình build. ConfigMap giúp đưa cấu hình không nhạy cảm ra ngoài image. Secret dành cho dữ liệu cần quản lý thận trọng hơn, nhưng tên gọi của nó không có nghĩa mọi cách lưu và truy cập đều tự an toàn.
+
+Ứng dụng mẫu đọc `APP_MESSAGE`, `PORT` và `DATA_DIR` từ môi trường khi khởi động. Chúng ta đổi thông điệp chào bằng `APP_MESSAGE`, giữ cổng `8080`, và dành đường dẫn `/data` cho bài lưu trữ. Một cấu hình sai cổng có thể làm Service và probes thất bại cùng lúc, vì vậy mỗi lần chỉ đổi biến có mục đích rồi kiểm tra hành vi.
+
+## Giải thích
+
+ConfigMap lưu các cặp khóa và giá trị cấu hình không bí mật. Container có thể nhận từng khóa qua `env.valueFrom`, nhận cả nguồn qua `envFrom`, hoặc đọc dữ liệu được mount dưới dạng file. Cách đưa cấu hình vào ảnh hưởng thời điểm cập nhật. Biến môi trường đã được truyền cho tiến trình không tự đổi chỉ vì ConfigMap trên API được sửa; muốn dùng giá trị mới cần một lần khởi động Pod phù hợp.
+
+```yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: notes-config
+  namespace: academy-lab
+data:
+  APP_MESSAGE: "Xin chào lớp Kubernetes"
+```
+
+Đoạn dưới là mảnh cấu hình bên trong container của Deployment, không phải manifest độc lập:
+
+```yaml
+envFrom:
+  - configMapRef:
+      name: notes-config
+```
+
+Với Secret, trường `data` dùng dữ liệu base64, còn `stringData` cho phép gửi chuỗi để API xử lý. Base64 là cách biểu diễn, không phải mã hóa bảo mật. Không dùng credential thật trong bài học, không đưa Secret thực vào Git và không in nội dung Secret để đính kèm báo lỗi. Demo này không cần bí mật để phục vụ chức năng ghi chú; Secret giả chỉ nhằm học cách tham chiếu resource và quản lý quyền đọc.
+
+Quyền truy cập API và cách cluster bảo vệ dữ liệu lúc lưu là các lớp thiết kế riêng. Người có quyền tạo Pod trong namespace có thể có những khả năng tiếp cận Secret thông qua workload, nên chỉ hạn chế lệnh `get secrets` chưa đủ để tuyên bố một namespace an toàn. Bài RBAC cuối khóa chỉ giới thiệu nguyên tắc quyền tối thiểu, không cung cấp một mô hình bảo mật nhiều người dùng hoàn chỉnh.
+
+## Thực hành
+
+Theo [lab 04](/labs/lab-04), tạo ConfigMap rồi tham chiếu nó từ Deployment. Đọc tên nguồn cấu hình mà không in dữ liệu nhạy cảm:
+
+```shell
+kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab get configmap notes-config
+kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab describe deployment notes
+kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab rollout status deployment/notes --timeout=120s
+```
+
+Mở ứng dụng qua cách port-forward đã học, kiểm tra dòng chào và gọi `/healthz`. Sau đó đổi thông điệp theo lab, dự đoán tiến trình hiện tại có nhận giá trị mới ngay không, rồi thực hiện bước tạo lại Pod hoặc rollout được chỉ dẫn. So sánh trước và sau bằng hành vi trang web thay vì chỉ nhìn ConfigMap đã đổi trên API.
+
+Nếu muốn hiểu `envFrom` rõ hơn, mở [mục tra cứu](/reference/envfrom), đọc sự khác nhau giữa nguồn ConfigMap và Secret, rồi nêu tên resource được tham chiếu. Resource cấu hình cần tồn tại trong cùng namespace với Pod. Không tự thêm namespace vào ref để mong Pod đọc chéo namespace. Một ref bắt buộc bị thiếu có thể ngăn container khởi động; đó là bằng chứng để quay lại nguồn cấu hình.
+
+## Kết quả mong đợi
+
+Bạn thay được thông điệp mà không build lại image, giải thích được tại sao đổi biến môi trường đòi hỏi vòng đời Pod mới và phân biệt cấu hình không nhạy cảm với bí mật. Bạn biết khi nào cần kiểm tra ConfigMap, khi nào cần kiểm tra Pod template và khi nào cần đọc Events. Việc thấy tên Secret trong danh sách tài nguyên không có nghĩa ứng dụng đã được cấu hình dùng nó.
+
+## Lỗi thường gặp
+
+Đặt số vào `data` mà không biểu diễn thành chuỗi có thể gây lỗi kiểu dữ liệu. Sai tên ConfigMap hoặc namespace dẫn đến lỗi tham chiếu. Sửa trực tiếp biến môi trường trong container đang chạy không phải cấu hình khai báo có thể tái hiện. Không dùng `kubectl get secret -o yaml` như bước chẩn đoán mặc định, và không cho rằng xóa một commit sau khi lỡ đưa credential lên Git là đủ xử lý sự cố lộ bí mật.
+
+## Đọc tiếp
+
+[ConfigMap](https://kubernetes.io/docs/concepts/configuration/configmap/) và [Secret](https://kubernetes.io/docs/concepts/configuration/secret/) giải thích các cách cung cấp và bảo vệ cấu hình.

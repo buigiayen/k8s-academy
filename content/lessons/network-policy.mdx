@@ -1,0 +1,69 @@
+## Vấn đề thực tế
+
+Service làm ứng dụng dễ được tìm thấy, nhưng dễ tìm không có nghĩa mọi Pod đều nên được phép gọi nó. Bạn muốn chỉ client thuộc nhóm đào tạo được gửi request vào một server thử nghiệm. NetworkPolicy diễn tả một phần ý định kết nối giữa các workload. Bài này biến khái niệm đã giới thiệu ở bài bảo mật thành một quy trình kiểm tra cho phép và từ chối có điều kiện backend rõ ràng.
+
+Lab dùng `policy-demo-server` và `policy-demo-client`, tách khỏi Deployment `notes` và PVC cũ. Các policy chỉ chọn nhóm `app: policy-demo` theo hướng dẫn; không áp default deny cho toàn namespace đang chứa controller và các bài khác. Sự tách biệt này giúp bạn tạo một lỗi kết nối có chủ đích mà không làm cả lộ trình học mất truy cập.
+
+## Giải thích
+
+NetworkPolicy là resource chuẩn, nhưng việc thực thi phụ thuộc plugin mạng và cấu hình cụ thể. API server có thể nhận resource trên một cluster mà dataplane không chặn kết nối. Vì vậy kiểm tra `kubectl get networkpolicy` chỉ chứng minh policy tồn tại, không chứng minh isolation. [Lab 11](/labs/lab-11) yêu cầu CNI thực sự thực thi policy; nếu chưa có, dừng ở phần đọc và kiểm tra tĩnh.
+
+Trong một hướng traffic, Pod trở thành isolated khi có policy chọn nó cho hướng đó. Các quyền cho phép từ nhiều policy được cộng lại, không theo thứ tự rule từ trên xuống như một firewall script thông thường. Khi cả nguồn bị giới hạn egress và đích bị giới hạn ingress, kết nối cần được cho phép ở cả hai phía tương ứng. Một policy ingress không đồng nghĩa đã hạn chế egress của cùng Pod.
+
+Ví dụ minh họa chỉ chọn server thử nghiệm và cho phép client có nhãn phù hợp trong cùng namespace:
+
+```yaml
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: policy-demo-allow-client
+  namespace: academy-lab
+spec:
+  podSelector:
+    matchLabels:
+      app: policy-demo
+      role: server
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: policy-demo
+              role: client
+      ports:
+        - protocol: TCP
+          port: 8080
+```
+
+Một phần tử `from` có cả namespaceSelector và podSelector là giao điều kiện; hai phần tử riêng là những lựa chọn thay thế. Ngoài ra, danh sách rỗng và một phần tử rỗng có ý nghĩa khác nhau. Khi review YAML, hãy đọc cả dấu gạch đầu dòng chứ không chỉ tên selector. Sai cấu trúc có thể mở quyền rộng hơn mong muốn dù parser chấp nhận tài liệu.
+
+Policy L3/L4 không phải cơ chế xác thực người dùng hay lọc nội dung HTTP của ứng dụng. Nó cũng không cấp hoặc thu hồi quyền Kubernetes API như RBAC. Nếu cần egress hạn chế, nhớ nhu cầu DNS và các phụ thuộc cần thiết; chặn tên miền chưa được phân giải có thể gây lỗi khác với chặn cổng backend. Hiệu quả cụ thể còn phụ thuộc dataplane và loại traffic, nên lab chỉ kết luận cho các đường kết nối đã kiểm tra.
+
+## Thực hành
+
+Trước tiên theo hướng dẫn lab để xác minh backend thực thi. Sau đó đọc labels và policy:
+
+```shell
+kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab get pods --show-labels
+kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab get networkpolicy
+kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab describe networkpolicy policy-demo-allow-client
+```
+
+Tên policy chạy thực tế và lệnh client nằm trong lab; ví dụ bài học giúp giải thích cấu trúc và có thể không phải tên file được apply. Thu thập một phép thử trước khi giới hạn, một phép thử nguồn được cho phép và một phép thử nguồn không khớp. Mỗi request phải có timeout để bạn không treo terminal và nhầm thời gian chờ với chương trình bị lỗi.
+
+Kết nối được cho phép cần tới được server và nhận phản hồi mong đợi. Kết nối bị từ chối có thể biểu hiện bằng timeout thay vì HTTP 403, vì policy mạng thường ngăn request đến ứng dụng. Để phân biệt policy với server hỏng, giữ một phép thử cho phép cùng lúc và kiểm tra server vẫn Ready. Nếu cả hai cùng thất bại, đọc endpoint, cổng và trạng thái chương trình trước khi tuyên bố policy đã chặn đúng.
+
+Ghi lại labels của nguồn và đích, policy đang chọn, hướng traffic và kết quả từng thử nghiệm. Khi phục hồi, dùng bước gỡ đúng policy của lab và xác minh trạng thái. Không tự gỡ mọi policy trong namespace; một resource khác có thể thuộc người dùng hoặc bài khác. Không thay đổi CNI trên cluster hiện có nếu chưa có kế hoạch môi trường riêng được duyệt.
+
+## Kết quả mong đợi
+
+Bạn phân biệt resource được tạo với chính sách được thực thi, diễn giải đúng tập Pod được chọn và chứng minh cả đường được phép lẫn bị chặn khi backend đủ điều kiện. Nếu CNI chưa hỗ trợ, kết quả là “chưa kiểm thử enforcement”, kèm tiên quyết còn thiếu. Không dùng biểu tượng khóa trong sơ đồ để thay thế bằng chứng kết nối thật.
+
+## Lỗi thường gặp
+
+Cho phép một client có nhãn sai sẽ khiến kết quả ngược dự đoán. Một policy khác có thể đang cấp lại quyền do tính cộng dồn. Áp selector rỗng vô tình có thể chọn toàn namespace. Không nhầm lỗi DNS với policy từ chối ứng dụng. [Tra cứu ingress policy](/reference/networkpolicy-ingress) giải thích điều kiện isolation và các ví dụ cấu trúc cần đọc kỹ.
+
+## Nguồn đối chiếu
+
+[Network Policies](https://kubernetes.io/docs/concepts/services-networking/network-policies/) và [khai báo policy](https://kubernetes.io/docs/tasks/administer-cluster/declare-network-policy/) là nguồn chính thức. Phạm vi hỗ trợ CNI phải được xác minh thêm theo implementation của môi trường học.

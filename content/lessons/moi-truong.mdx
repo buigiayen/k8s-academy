@@ -1,0 +1,50 @@
+## Vấn đề thực tế
+
+Hai người sao chép cùng manifest nhưng một máy chạy được, một máy báo không kết nối. Sự khác biệt có thể xuất hiện trước Kubernetes: Docker daemon chưa hoạt động, công cụ dòng lệnh chưa nằm trong PATH hoặc image chỉ tồn tại trên máy khác. Mục tiêu bài này là thiết lập một môi trường học có tên rõ ràng và thu được bằng chứng trước khi triển khai ứng dụng. Không đoán một lệnh đã thành công chỉ vì cửa sổ terminal không hiện thêm chữ.
+
+Trên Windows, các lệnh trong bài được nhập vào PowerShell. Máy chạy Docker Desktop có thể dùng Linux VM bên dưới, vì vậy không đồng nhất hệ điều hành desktop với hệ điều hành của node. Những mục tra cứu `systemctl` và `journalctl` dành cho Linux có systemd; chúng không phải lệnh PowerShell và cũng không cần chạy trực tiếp trên Windows để hoàn thành lab đầu tiên.
+
+## Giải thích
+
+`kubectl` là máy khách nói chuyện với Kubernetes API. Nó không tự tạo cluster. `kind` tạo cluster đào tạo bằng các container đóng vai trò node, còn Docker cung cấp môi trường để chạy các container ấy. Khi dùng image ứng dụng xây dựng cục bộ, cần nạp image vào node kind; việc nhìn thấy image trong danh sách Docker ở host chưa đảm bảo kubelet có thể dùng image đó trong node.
+
+Kubeconfig chứa thông tin truy cập các cluster và context. Một context liên kết cluster, thông tin người dùng và namespace mặc định. Khóa học đặt tên cluster là `k8s-academy`, context là `kind-k8s-academy`, namespace ứng dụng là `academy-lab`. Các lệnh cố ý ghi context và namespace để bạn đọc được đích thao tác ngay trong câu lệnh. Không đưa nội dung kubeconfig hay token vào ghi chú học tập hoặc biểu mẫu trên web.
+
+Phiên bản là một phần của môi trường tái hiện. Baseline tài liệu là Kubernetes 1.36; các bước cài đặt và image node cụ thể nằm trong lab và file khóa môi trường của dự án. Không thay bằng nhãn `latest` khi gặp sự cố. Trước tiên hãy ghi phiên bản thực tế rồi đối chiếu hướng dẫn. Khả năng chạy phụ thuộc tài nguyên còn trống, cấu hình Docker và kiến trúc CPU; một lệnh kiểm tra tĩnh không thay thế được việc khởi động cluster thật.
+
+Ứng dụng mẫu nghe cổng `8080`. Khi mở port-forward ở các bài sau, cổng bên trái là cổng máy cá nhân và cổng bên phải là cổng đích. Đóng cửa sổ port-forward sẽ đóng đường truy cập đó, không phải xóa Deployment. Hiểu vòng đời của công cụ trợ giúp giúp bạn tránh sửa manifest vì một đường hầm tạm thời đã dừng.
+
+## Thực hành
+
+Theo đúng thứ tự ở [lab 01](/labs/lab-01). Trước khi tạo cluster, chạy các kiểm tra chỉ đọc sau và ghi lại kết quả:
+
+```shell
+docker version
+kind version
+kubectl --kubeconfig .tools/kubeconfig version --client
+kubectl --kubeconfig .tools/kubeconfig config get-contexts
+```
+
+`docker version` cần hiển thị được phần Server để chứng minh daemon có thể trả lời. Nếu chỉ có Client rồi báo lỗi kết nối, xử lý Docker trước. Dùng hướng dẫn lab để tạo cluster mang tên khóa học, xây dựng `notes-app:0.1.0` và nạp image. Không tự chọn một image node chưa được xác minh chỉ để vượt qua lỗi tải xuống.
+
+Sau khi tạo thành công, kiểm tra:
+
+```shell
+kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy get nodes -o wide
+kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy get namespace academy-lab
+kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy cluster-info
+```
+
+Đọc tên node, trạng thái Ready và phiên bản server. Nếu node chưa Ready, quan sát lại sau khoảng ngắn rồi đọc Events theo lab. Chụp kết quả không chứa thông tin truy cập, hoặc ghi tên bước cùng thông báo lỗi thay cho toàn bộ cấu hình máy. Mục đích là có hồ sơ nhỏ đủ tái hiện lỗi mà không thu thập dữ liệu nhạy cảm.
+
+## Kết quả mong đợi
+
+Bạn có cluster đào tạo riêng, namespace đúng và bộ công cụ có phiên bản được ghi nhận. Bạn biết dừng ở lớp nào nếu Docker, kind hoặc kubectl thất bại. Không yêu cầu ứng dụng ghi chú đã chạy ở bước này; Deployment thuộc lab tiếp theo. Chuẩn bị đúng nền tảng giúp những lỗi ứng dụng sau này không bị trộn với lỗi cài đặt.
+
+## Lỗi thường gặp
+
+`ImagePullBackOff` sau khi tạo Pod có thể do chưa nạp image, sai tên image hoặc chính sách kéo image; đừng lập tức cài lại Docker. `connection refused` khi gọi API cluster khác với HTTP lỗi từ ứng dụng. Không chạy các lệnh xóa cluster hay namespace để “thử lại” nếu chưa xác định đúng tài nguyên đào tạo và chưa đọc phần dọn dẹp. Với lỗi cổng bận trên Linux, [ss](/reference/ss) giúp kiểm tra socket; trên Windows dùng công cụ tương ứng của hệ điều hành.
+
+## Đọc tiếp
+
+[kind quick start](https://kind.sigs.k8s.io/docs/user/quick-start/) và [quản lý context](https://kubernetes.io/docs/concepts/configuration/organize-cluster-access-kubeconfig/) giải thích công cụ và cấu hình truy cập.

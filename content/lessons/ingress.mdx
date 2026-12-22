@@ -1,0 +1,69 @@
+## Vấn đề thực tế
+
+Ứng dụng ghi chú đã có Service `notes` ở cổng `80`, chuyển tiếp tới container `8080`. Nhưng mỗi lần mở ứng dụng trên máy học viên bạn vẫn tạo một port-forward riêng. Nếu có nhiều ứng dụng HTTP, người dùng cần tên miền và đường dẫn dễ nhớ hơn danh sách cổng. Ingress mô tả quy tắc HTTP/HTTPS để đưa request đến Service phù hợp. Bài này dùng host `notes.academy.test`, không công khai ứng dụng lên internet.
+
+Hãy giữ ba câu hỏi riêng: tên miền đi đến đâu, thành phần nào nhận kết nối và quy tắc nào chọn backend. Chỉnh hosts file không tạo controller; tạo Ingress không tự cấp địa chỉ public; một Service hoạt động cũng chưa chứng minh request đi qua ingress controller. Chúng ta xây bằng chứng theo từng lớp để tránh chữa DNS khi thực ra backend đang sai cổng.
+
+## Giải thích
+
+Ingress là resource API, còn ingress controller là chương trình quan sát resource và cấu hình dataplane. `ingressClassName` giúp chọn lớp xử lý. Lab dùng Traefik với phiên bản được khóa trong manifest; không cài một controller bất kỳ từ hướng dẫn cũ. API Ingress đã đóng băng tính năng, nhưng điều đó khác với việc một dự án controller ngừng bảo trì. Dự án cộng đồng ingress-nginx đã thông báo nghỉ hưu vào tháng 3/2026; thông báo ấy không có nghĩa Kubernetes xóa resource Ingress và cũng không mô tả mọi sản phẩm chứa chữ NGINX.
+
+Quy tắc dưới là minh họa cấu trúc. Giá trị class phải khớp IngressClass mà lab đã cài, không chỉ trùng tên Deployment controller:
+
+```yaml
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: notes-ingress
+  namespace: academy-lab
+spec:
+  ingressClassName: academy-traefik
+  rules:
+    - host: notes.academy.test
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: notes
+                port:
+                  number: 80
+```
+
+`Exact` yêu cầu khớp chính xác đường dẫn; `Prefix` so theo các thành phần đường dẫn, không đơn thuần kiểm tra một chuỗi bắt đầu giống nhau. `ImplementationSpecific` phụ thuộc controller nên không phù hợp khi bạn muốn một ví dụ có ngữ nghĩa chung rõ ràng. Backend Service cùng namespace với Ingress trong ví dụ, và cổng `80` là cổng Service, không phải cổng container `8080`. Sai lớp cổng có thể tạo ra lỗi gateway dù Pod vẫn chạy.
+
+HTTPS có thêm chứng chỉ, private key và cấu hình TLS. Trường `spec.tls` chỉ tham chiếu Secret thích hợp; không tự mua, phát hành hay gia hạn chứng chỉ. Bài học không yêu cầu bạn gửi private key, và lab HTTP không được báo là đã xác minh TLS. Nếu triển khai thật, cần quản lý vòng đời chứng chỉ và đối chiếu hostname, quyền đọc Secret cùng cách controller sử dụng nó.
+
+## Thực hành
+
+Làm [lab 07](/labs/lab-07) để cài controller đã khóa và mở đường vào controller ở cổng host `18080`. Trước tiên đọc trạng thái:
+
+```shell
+kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy get ingressclass
+kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab get ingress,service,endpointslices
+kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab describe ingress notes-ingress
+```
+
+Khi phiên port-forward của lab đang chạy, dùng client có thể chỉ định Host header:
+
+```shell
+curl.exe -i -H "Host: notes.academy.test" http://localhost:18080/healthz
+curl.exe -i -H "Host: wrong.academy.test" http://localhost:18080/healthz
+```
+
+Trên Linux, dùng `curl` thay `curl.exe`. Với cấu hình lab không có catch-all route khác, host đúng phải đến ứng dụng, host sai không được đến backend ghi chú. Phản hồi cụ thể của controller có thể là 404; không dùng một mã status duy nhất để suy ra toàn bộ dataplane nếu còn route khác. Việc gõ localhost trên trình duyệt sẽ gửi Host localhost, nên cần cấu hình tên miền hoặc dùng lệnh trên để kiểm tra chính xác quy tắc.
+
+Mở mô phỏng ingress trên trang bài. Đổi host hoặc path, dự đoán rule nào khớp rồi tiến từng bước. Mô hình minh họa lựa chọn route, không tạo tài nguyên thật và không cấp chứng chỉ. So sánh một request đúng host sai path với một request sai host đúng path để thấy cả hai điều kiện cùng quan trọng.
+
+## Kết quả mong đợi
+
+Bạn chứng minh được request đi qua controller tới Service rồi tới Pod, phân biệt cổng `18080`, `80` và `8080`. Bạn giải thích được vì sao Ingress tồn tại nhưng không có controller thì chưa đủ phục vụ HTTP. Bằng chứng hoàn thành gồm phản hồi host đúng, host sai, trạng thái backend và tên class được dùng. Không đánh dấu kiểm tra TLS nếu chỉ thử HTTP.
+
+## Lỗi thường gặp
+
+Nếu thấy 404 từ controller, kiểm tra Host, path và class trước; nếu thấy lỗi backend, đọc Service, EndpointSlice và readiness. Nếu không kết nối được localhost, kiểm tra port-forward còn chạy. Không cài đồng thời nhiều controller rồi bỏ trống class để đoán ai xử lý. Không sao chép annotation của controller khác mà kỳ vọng tương đương. [Tra cứu class](/reference/ingress-class), [host](/reference/ingress-host) và [pathType](/reference/ingress-path-type) giúp kiểm tra từng điều kiện.
+
+## Nguồn đối chiếu
+
+[Ingress](https://kubernetes.io/docs/concepts/services-networking/ingress/) mô tả API và giới hạn; [thông báo ingress-nginx nghỉ hưu](https://kubernetes.io/blog/2025/11/11/ingress-nginx-retirement/) nói về dự án controller cụ thể. Ngày review nguồn không thay thế kiểm thử controller ở máy học viên.

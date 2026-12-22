@@ -1,0 +1,43 @@
+{
+  "name": "k8s-academy",
+  "version": "0.1.0",
+  "private": true,
+  "workspaces": [
+    "apps/web"
+  ],
+  "scripts": {
+    "dev": "npm run dev --workspace @k8s-academy/web",
+    "build": "npm run build --workspace @k8s-academy/web",
+    "start": "npm run start --workspace @k8s-academy/web",
+    "lint": "eslint .",
+    "typecheck": "npm run typecheck --workspace @k8s-academy/web",
+    "test": "vitest run",
+    "test:content": "tsx scripts/content/validate.ts",
+    "test:e2e": "npm run build && playwright test",
+    "test:labs": "tsx scripts/labs/verify.ts",
+    "test:labs:static": "tsx scripts/labs/verify.ts --static",
+    "test:labs:advanced": "tsx scripts/labs/advanced.ts",
+    "test:labs:advanced:static": "tsx scripts/labs/advanced.ts --static"
+  },
+  "dependencies": {
+    "next": "16.5.3",
+    "next-mdx-remote": "6.0.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@playwright/test": "1.66.1",
+    "@types/node": "26.6.12",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "eslint": "9.39.5",
+    "eslint-config-next": "16.5.3",
+    "tsx": "4.23.16",
+    "typescript": "6.0.3",
+    "vitest": "5.1.2",
+    "yaml": "2.9.1"
+  },
+  "type": "module"
+}

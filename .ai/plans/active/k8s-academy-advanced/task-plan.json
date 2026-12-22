@@ -1,0 +1,106 @@
+{
+  "runId": "k8s-academy-advanced",
+  "tasks": [
+    {
+      "taskId": "k8s-academy-advanced:A01",
+      "title": "Hợp đồng mở rộng nội dung và registry",
+      "description": "Hợp đồng mở rộng nội dung và registry; giữ toàn bộ thay đổi hiện có và phạm vi hợp đồng nâng cao.",
+      "acceptanceCriteria": "Giữ ID cũ; thêm 8 slug,6lab,14ref,2animation; validator partial và unit hiện có đạt.",
+      "agent": "Architect",
+      "priority": "P1",
+      "dependencies": [],
+      "ownedPaths": [
+        "packages/contracts",
+        "apps/web/src/lib/content.ts",
+        "scripts/content/validate.ts"
+      ]
+    },
+    {
+      "taskId": "k8s-academy-advanced:A02",
+      "title": "Bài nâng cao và tra cứu",
+      "description": "Bài nâng cao và tra cứu; giữ toàn bộ thay đổi hiện có và phạm vi hợp đồng nâng cao.",
+      "acceptanceCriteria": "8bài chi tiết/24quiz/14ref; nguồn chính thức, mọi command kubeconfig riêng; lab mapping đúng.",
+      "agent": "BA",
+      "priority": "P1",
+      "dependencies": [
+        "k8s-academy-advanced:A01"
+      ],
+      "ownedPaths": [
+        "content/advanced-lessons.json",
+        "content/advanced-references.json",
+        "content/lessons/ingress.mdx",
+        "content/lessons/gateway-api.mdx",
+        "content/lessons/helm-kustomize.mdx",
+        "content/lessons/autoscaling-hpa.mdx",
+        "content/lessons/scheduling-avance.mdx",
+        "content/lessons/network-policy.mdx",
+        "content/lessons/giam-sat.mdx",
+        "content/lessons/statefulset-jobs.mdx"
+      ]
+    },
+    {
+      "taskId": "k8s-academy-advanced:A03",
+      "title": "Sáu lab mở rộng và kiểm tra Ingress",
+      "description": "Sáu lab mở rộng và kiểm tra Ingress; giữ toàn bộ thay đổi hiện có và phạm vi hợp đồng nâng cao.",
+      "acceptanceCriteria": "Manifest/guard/statictests; ingress controller duy trì pinversion, HTTP host/path và unmatched routing kiểm tra thật; phụ thuộc metrics/CNI/CRD phải báo rõ.",
+      "agent": "DevOps",
+      "priority": "P1",
+      "dependencies": [
+        "k8s-academy-advanced:A01"
+      ],
+      "ownedPaths": [
+        "labs/advanced-catalog.json",
+        "labs/lab-07",
+        "labs/lab-08",
+        "labs/lab-09",
+        "labs/lab-10",
+        "labs/lab-11",
+        "labs/lab-12",
+        "scripts/labs/advanced.ts",
+        "scripts/labs/advanced-validation.ts",
+        "tests/unit/advanced-labs.test.ts"
+      ]
+    },
+    {
+      "taskId": "k8s-academy-advanced:A04",
+      "title": "Mô phỏng Ingress và HPA",
+      "description": "Mô phỏng Ingress và HPA; giữ toàn bộ thay đổi hiện có và phạm vi hợp đồng nâng cao.",
+      "acceptanceCriteria": "2SVG models tương tác, không autoplay, reduced motion+keyboard, pure model tests.",
+      "agent": "Frontend",
+      "priority": "P1",
+      "dependencies": [
+        "k8s-academy-advanced:A01"
+      ],
+      "ownedPaths": [
+        "apps/web/src/components/animations",
+        "tests/unit/advanced-animations.test.ts"
+      ]
+    },
+    {
+      "taskId": "k8s-academy-advanced:A05",
+      "title": "Tích hợp UI và nghiệm thu",
+      "description": "Tích hợp UI và nghiệm thu; giữ toàn bộ thay đổi hiện có và phạm vi hợp đồng nâng cao.",
+      "acceptanceCriteria": "20lessons60quiz34refs12labs6sims; lint/typecheck/unit/content/productionE2E; ghi actual runtime/static/blocked phân biệt.",
+      "agent": "Orchestrator",
+      "priority": "P1",
+      "dependencies": [
+        "k8s-academy-advanced:A02",
+        "k8s-academy-advanced:A03",
+        "k8s-academy-advanced:A04"
+      ],
+      "ownedPaths": [
+        "apps/web/src/features/learning",
+        "tests/e2e",
+        "README.md",
+        "docs",
+        ".ai/context",
+        ".ai/reports/k8s-academy-advanced-validation.md",
+        ".ai/memory/handoff.md",
+        "package.json",
+        "apps/web/src/app/learn",
+        "apps/web/src/components/MdxPre.tsx",
+        "apps/web/src/app/labs"
+      ]
+    }
+  ]
+}

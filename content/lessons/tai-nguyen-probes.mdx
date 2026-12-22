@@ -1,0 +1,63 @@
+## Vấn đề thực tế
+
+Ứng dụng chạy được khi cluster rảnh nhưng không lên được khi thêm workload khác. Ở một tình huống khác, Pod Running nhưng trả lỗi cho người dùng trong lúc khởi động. Hai vấn đề cần hai nhóm cấu hình: requests/limits giúp mô tả và giới hạn tài nguyên, probes giúp Kubernetes hiểu tình trạng phục vụ của container. Không tăng CPU một cách ngẫu nhiên để chữa endpoint health sai.
+
+Với ứng dụng ghi chú, chúng ta bắt đầu từ mức tài nguyên nhỏ để quan sát. Những con số trong lab là ví dụ đào tạo, không phải cấu hình sản xuất đã được benchmark. Muốn chọn giá trị thật cần đo tải, độ trễ, bộ nhớ và hành vi khi gặp giới hạn. Mô phỏng scheduling giúp bạn thấy lý do scheduler xét phần tài nguyên đã được yêu cầu, thay vì chỉ nhìn phần trăm CPU đang dùng tức thời.
+
+## Giải thích
+
+Request thể hiện lượng tài nguyên dùng cho quyết định xếp Pod lên node. Limit là ngưỡng runtime áp dụng theo cơ chế tài nguyên tương ứng. CPU thường bị hạn chế thời gian xử lý khi chạm limit; bộ nhớ vượt ngưỡng có thể dẫn tới OOM kill. Do đó không giải thích cả CPU và memory limit bằng một câu “đến ngưỡng thì container restart”. Hành vi còn phụ thuộc nguyên nhân, runtime và restart policy.
+
+Đơn vị cũng quan trọng. `100m` CPU là một phần mười CPU; `128Mi` là đơn vị bộ nhớ nhị phân. Viết `128m` cho memory không có nghĩa 128 megabyte. Request không nên lớn hơn limit cùng loại. Chính sách như LimitRange hoặc ResourceQuota có thể thêm giá trị hay từ chối yêu cầu, vì thế không có một default requests/limits duy nhất áp dụng cho mọi namespace và mọi cluster.
+
+Đây là mảnh cấu hình của container `notes`, cần đặt đúng dưới Pod template:
+
+```yaml
+resources:
+  requests:
+    cpu: 100m
+    memory: 64Mi
+  limits:
+    cpu: 500m
+    memory: 128Mi
+readinessProbe:
+  httpGet:
+    path: /readyz
+    port: 8080
+  initialDelaySeconds: 2
+  periodSeconds: 5
+livenessProbe:
+  httpGet:
+    path: /healthz
+    port: 8080
+  initialDelaySeconds: 5
+  periodSeconds: 10
+```
+
+Readiness trả lời “container hiện có nên nhận traffic không?”. Liveness trả lời “container có cần khởi động lại vì không còn tiến triển không?”. Startup probe bảo vệ giai đoạn khởi động chậm bằng cách trì hoãn các probe khác cho tới khi startup thành công. Readiness thất bại không tự khởi động lại container; liveness thất bại đủ ngưỡng có thể dẫn đến restart. Chọn sai mục tiêu có thể khiến một lỗi phụ thuộc bên ngoài tạo vòng restart không giải quyết được nguyên nhân.
+
+## Thực hành
+
+Theo [lab 05](/labs/lab-05), áp dụng cấu hình và chờ rollout. Quan sát:
+
+```shell
+kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab get pods -l app=notes
+kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab describe deployment notes
+kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab get events --sort-by=.metadata.creationTimestamp
+```
+
+Ghi riêng số Pod Running và số Pod Ready. Từ Events, tìm thông báo probe thất bại nếu lab đang cố ý đổi sai đường dẫn. Sau đó khôi phục cấu hình đúng theo lab và xác minh cả readiness lẫn HTTP qua Service. Không dùng liveness sai để tạo lỗi trên workload ngoài namespace đào tạo. Mỗi thử nghiệm phải có trạng thái ban đầu và cách phục hồi đã biết.
+
+Trong mô phỏng scheduling, tăng request cho một Pod rồi dự đoán node nào còn đủ chỗ. Nếu tổng request không vừa node, Pod có thể Pending dù CPU sử dụng tức thời thấp. Đối chiếu với [requests](/reference/requests) và [limits](/reference/limits). Không dùng `kubectl top` như yêu cầu bắt buộc nếu cluster chưa có Metrics Server; thiếu API metrics không chứng minh kubelet hoặc scheduler hỏng.
+
+## Kết quả mong đợi
+
+Bạn phân biệt được request với limit, đọc đúng đơn vị và nêu được khác biệt giữa readiness, liveness và startup. Bạn giải thích tại sao một Pod Pending cần đọc scheduling Events, còn một Pod restart liên tục cần xem trạng thái kết thúc và log. Bạn cũng nhận ra một probe trả 200 chỉ xác minh logic mà endpoint đó thực hiện, không tự chứng minh mọi chức năng nghiệp vụ đều đúng.
+
+## Lỗi thường gặp
+
+Không đặt liveness kiểm tra toàn bộ dịch vụ phụ thuộc nếu việc restart không chữa được lỗi ấy. Không chọn thời gian chờ quá ngắn rồi coi startup chậm là treo. Không bỏ requests để “chạy nhanh hơn”; điều đó làm mất thông tin cần cho quản lý tài nguyên. Nếu thấy OOMKilled, kiểm tra bộ nhớ và workload trước khi tăng restart count bằng những lần khởi động lại thủ công.
+
+## Đọc tiếp
+
+[Quản lý tài nguyên 1.36](https://v1-36.docs.kubernetes.io/docs/concepts/configuration/manage-resources-containers/) và [cấu hình probes](https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/) là nguồn đối chiếu. Ví dụ chưa phải bằng chứng đo hiệu năng.

@@ -1,0 +1,66 @@
+## Vấn đề thực tế
+
+Một tổ chức muốn đội hạ tầng quản lý cổng vào chung, còn từng đội ứng dụng tự quản lý route của mình. Nếu mọi người cùng chỉnh một cấu hình lớn, rất khó phân quyền và phối hợp thay đổi. Gateway API chia trách nhiệm thành các resource riêng, giúp biểu diễn rõ ai cung cấp hạ tầng, ai sở hữu listener và ai công bố quy tắc HTTP. Bài này nối tiếp Ingress để bạn hiểu lựa chọn kiến trúc, không yêu cầu đổi mọi ứng dụng đang chạy.
+
+Ứng dụng vẫn là Service `notes` ở cổng `80`. Chúng ta muốn giữ hostname `notes.academy.test`, nhưng thay cách khai báo từ Ingress sang HTTPRoute gắn với Gateway. Backend không cần biết request đi qua resource nào. Việc đổi API điều khiển không tự làm ứng dụng có nhiều replica an toàn, không tự giải quyết dữ liệu JSON và không biến một cluster cục bộ thành hệ thống production.
+
+## Giải thích
+
+GatewayClass mô tả lớp triển khai do một controller phục vụ. Gateway tham chiếu lớp đó và khai báo listener như HTTP trên một cổng. HTTPRoute chứa hostname, match và backendRefs, rồi xin gắn vào Gateway qua `parentRefs`. Đây là các tài nguyên khác nhau, nên một HTTPRoute đã được API nhận vẫn có thể chưa được Gateway chấp nhận hoặc chưa giải được tham chiếu backend.
+
+Khác với Ingress built-in trong baseline khóa học, Gateway API cần CRD và controller tương thích được cài phù hợp. Chỉ thêm `apiVersion: gateway.networking.k8s.io/v1` vào YAML không làm server tự biết loại HTTPRoute. Lab chỉ có phần Gateway tùy chọn khi đã xác minh bộ CRD và khả năng của provider; không dùng một Ingress controller đang có làm bằng chứng rằng Gateway API cũng được hỗ trợ.
+
+Ví dụ HTTPRoute minh họa bên dưới giả định Gateway tên `notes-gateway`, listener HTTP thích hợp và Service cùng namespace đã tồn tại. `academy-gateway` trong manifest lab là tên GatewayClass, không phải tên parent Gateway. Đây không phải một bộ cài Gateway hoàn chỉnh:
+
+```yaml
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: notes-route
+  namespace: academy-lab
+spec:
+  parentRefs:
+    - name: notes-gateway
+  hostnames:
+    - notes.academy.test
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /
+      backendRefs:
+        - name: notes
+          port: 80
+```
+
+Gateway có thể giới hạn route nào được gắn bằng cấu hình listener và `allowedRoutes`. Vì thế `parentRefs` là yêu cầu tham gia vào một cấu hình, không phải quyền bỏ qua chính sách của chủ sở hữu Gateway. Khi tham chiếu resource ở namespace khác, có thêm quy tắc cho phép tương ứng; không tự thêm tên namespace để vượt qua ranh giới. Khóa học dùng cùng namespace để tập trung vào vòng đời và trạng thái.
+
+Status conditions như Accepted, ResolvedRefs và trạng thái listener cung cấp tín hiệu chẩn đoán. Cần đọc reason/message cùng generation được quan sát, không chỉ thấy một resource trong danh sách. Sự hỗ trợ tính năng còn tùy implementation và mức tương thích đã công bố. Tên trường giống nhau không đảm bảo mọi plugin mở rộng của một provider chạy nguyên dạng ở provider khác.
+
+## Thực hành
+
+Mở phần tùy chọn trong [lab 07](/labs/lab-07), đọc tiên quyết trước mọi lệnh ghi. Kiểm tra resource API và class theo cách chỉ đọc:
+
+```shell
+kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy api-resources --api-group=gateway.networking.k8s.io
+kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy get gatewayclass
+kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab get gateways,httproutes
+```
+
+Nếu loại resource chưa được nhận diện, ghi “chưa kiểm thử runtime Gateway: thiếu CRD/provider” và tiếp tục đọc mô hình. Đó là kết quả trung thực, không phải lý do áp một bundle CRD không rõ phiên bản từ internet. Nếu đã có điều kiện chạy, dùng các bước provider tương thích của lab, kiểm tra conditions của Gateway/HTTPRoute rồi mới gửi request với Host header.
+
+So sánh manifest Ingress bài trước với HTTPRoute: host nằm ở đâu, Service backend ở đâu và phần nào chuyển sang Gateway? Trong sổ học, vẽ ba vai trò hạ tầng, quản lý Gateway và ứng dụng. Gắn mỗi resource với vai trò thích hợp. Sau đó xem [parentRefs](/reference/gateway-parentrefs), giải thích vì sao route không nhất thiết được chấp nhận dù parent tồn tại.
+
+Mô phỏng ingress trên trang này chỉ diễn tả ý tưởng match host/path và forwarding. Nó không giả lập đầy đủ conditions, allowedRoutes, CRD hay sự tương thích provider của Gateway API. Chỉ gọi phần bạn thật sự đã thử là kết quả kiểm chứng; mô phỏng đúng không chứng minh controller thật đã lập trình dataplane.
+
+## Kết quả mong đợi
+
+Bạn phân biệt GatewayClass, Gateway, HTTPRoute và Service, chỉ được trách nhiệm của mỗi lớp. Bạn đọc được trạng thái chấp nhận và giải tham chiếu nếu môi trường hỗ trợ. Nếu chưa cài backend phù hợp, kết quả hợp lệ của phần học là phân tích cấu trúc cùng danh sách điều kiện còn thiếu; không tuyên bố đã chuyển ứng dụng sang Gateway thành công.
+
+## Lỗi thường gặp
+
+`no matches for kind HTTPRoute` thường dẫn về CRD hoặc API version, không phải DNS ứng dụng. Route không Accepted cần xem listener và chính sách gắn route. Backend không ResolvedRefs cần kiểm tra tên, cổng và quyền tham chiếu. Không đổi cùng lúc controller, API, hostname và cổng rồi mất khả năng xác định nguyên nhân. Giữ đường Ingress đã học làm điểm so sánh, nhưng tránh nhiều route vô tình tranh cùng cấu hình khi đánh giá kết quả.
+
+## Nguồn đối chiếu
+
+[Gateway API introduction](https://gateway-api.sigs.k8s.io/concepts/api-overview/) và [HTTP routing](https://gateway-api.sigs.k8s.io/guides/user-guides/http-routing/) cung cấp mô hình, ví dụ và liên kết tới implementation phù hợp.

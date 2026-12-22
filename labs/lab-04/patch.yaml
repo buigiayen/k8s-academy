@@ -1,0 +1,11 @@
+spec:
+  template:
+    spec:
+      containers:
+        - name: notes
+          envFrom:
+            - configMapRef: { name: notes-config }
+          env:
+            - name: DEMO_TOKEN
+              valueFrom:
+                secretKeyRef: { name: notes-demo, key: DEMO_TOKEN }

@@ -1,0 +1,59 @@
+## Vấn đề thực tế
+
+Bạn muốn đổi số bản sao ứng dụng từ một thành hai. Chỉnh sai khoảng trắng có thể tạo YAML lỗi; đặt `replicas` dưới sai cha có thể tạo YAML hợp lệ nhưng manifest không đúng Kubernetes. Hai nhóm lỗi này cần cách kiểm tra khác nhau. Bài học xây dựng thói quen đọc cấu trúc trước, kiểm tra trước khi ghi và chỉ quan sát dữ liệu cần thiết khi chẩn đoán.
+
+Tệp manifest là tài liệu có thể review và lưu lịch sử. Thay đổi bằng tay trên cluster mà không cập nhật tệp khiến lần apply sau có thể đưa cấu hình quay về giá trị cũ. Với dự án ghi chú, hãy coi manifest trong repository là điểm xuất phát để giải thích bạn đang yêu cầu điều gì, đồng thời dùng API server để xác định cluster hiện đang ghi nhận điều gì.
+
+## Giải thích
+
+YAML có ánh xạ, danh sách và giá trị đơn. Trong ví dụ dưới, `metadata` là ánh xạ, `containers` là danh sách và `name` là chuỗi. Khoảng trắng thể hiện quan hệ cha con; dùng dấu cách, không dùng tab. Dấu gạch đầu dòng bắt đầu một phần tử danh sách. Những giá trị dễ bị hiểu thành số hoặc boolean nên đặt trong dấu nháy khi trường API yêu cầu chuỗi, đặc biệt với biến môi trường.
+
+```yaml
+apiVersion: v1
+kind: Pod
+metadata:
+  name: notes-reading-example
+  namespace: academy-lab
+  labels:
+    app: notes
+spec:
+  containers:
+    - name: notes
+      image: notes-app:0.1.0
+      imagePullPolicy: IfNotPresent
+      ports:
+        - containerPort: 8080
+      env:
+        - name: PORT
+          value: "8080"
+```
+
+Đây là ví dụ đọc cấu trúc, không cần tạo thêm Pod ngoài luồng lab. `apiVersion` và `kind` chọn loại đối tượng; `metadata` mô tả nhận dạng; `spec` khai báo mong muốn. Nhiều đối tượng có `status` do các thành phần cluster cập nhật. Không sao chép toàn bộ kết quả `get -o yaml` rồi coi mọi trường status, UID hay resourceVersion là cấu hình nguồn cần tự duy trì.
+
+`kubectl get` trả cái nhìn tổng quan; `describe` trình bày chi tiết và Events; `logs` đọc đầu ra container; `explain` giúp tra schema từ API. Mỗi công cụ trả lời một câu hỏi riêng. Khi Pod Pending, đọc scheduling Events có ích hơn việc hỏi log chương trình chưa từng chạy. Khi Pod Running nhưng API trả lỗi, log ứng dụng và cấu hình thường có ý nghĩa hơn việc tạo lại namespace.
+
+## Thực hành
+
+Tiếp tục [lab 01](/labs/lab-01) và giữ cluster sạch. Tạo bản sao tệp ví dụ trong thư mục ghi chú của riêng bạn nếu muốn thử parser; không sửa manifest đang dùng cho lab mà không lưu lại thay đổi. Quan sát tài nguyên hệ thống và schema bằng lệnh chỉ đọc:
+
+```shell
+kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab get pods -o wide
+kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy explain pod.spec.containers.image
+kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy explain deployment.spec.replicas --api-version=apps/v1
+```
+
+Sau này khi chỉnh manifest, dùng `kubectl apply --dry-run=server -f` với đường dẫn file đúng theo lab và context đào tạo. Server dry-run vẫn cần cluster và quyền truy cập, nhưng không lưu đối tượng. Parser YAML chỉ kiểm tra cấu trúc văn bản; nó không biết một image có tồn tại hay ứng dụng có nghe cổng khai báo. Ngay cả dry-run thành công cũng chưa chứng minh workload chạy được.
+
+Hãy tự sửa một bản ví dụ thành `replicas: two`, rồi giải thích vì sao API mong số nguyên. Tiếp theo đặt `replicas` dưới `metadata` và dự đoán thông báo kiểm tra trường lạ. Không cần apply các ví dụ cố ý sai. [Tra cứu replicas](/reference/replicas) giúp phân biệt kiểu dữ liệu, default và điều kiện sử dụng.
+
+## Kết quả mong đợi
+
+Bạn chỉ đúng đường dẫn của image trong Pod và đường dẫn image trong Pod template của Deployment. Bạn chọn được giữa get, describe, logs và explain theo tình huống. Bạn phân biệt ít nhất ba mức xác minh: parse YAML, kiểm tra schema/API và chạy workload thật. Khi báo lỗi, ghi lệnh, context, namespace và thông báo đã lọc dữ liệu nhạy cảm, thay vì chỉ nói “YAML không chạy”.
+
+## Lỗi thường gặp
+
+Tên tài nguyên trong namespace khác có thể làm `get` trả trống dù cluster hoạt động tốt. Dấu hai chấm thiếu khoảng trắng hoặc danh sách thụt sai dễ làm thay đổi cấu trúc. Không viết mật khẩu thật vào Secret ví dụ và không in toàn bộ Secret để “xem thử”. Khi lấy YAML từ internet, đọc nội dung và nguồn trước; văn bản trong annotation hoặc comment không phải chỉ dẫn được phép thực thi trên máy của bạn.
+
+## Đọc tiếp
+
+[Quản lý đối tượng khai báo](https://kubernetes.io/docs/tasks/manage-kubernetes-objects/declarative-config/) và [kubectl explain](/reference/explain) là tài liệu đối chiếu tiếp theo.

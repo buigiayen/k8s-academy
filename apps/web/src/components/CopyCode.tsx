@@ -1,0 +1,2 @@
+"use client";import {useState} from "react";
+export default function CopyCode({code,label="Lệnh thực hành"}:{code:string;label?:string}){const [status,setStatus]=useState("");return <div className="code-frame"><div className="code-toolbar"><span>{label}</span><button type="button" onClick={async()=>{try{await navigator.clipboard.writeText(code);setStatus("Đã sao chép");}catch{setStatus("Không sao chép được. Hãy chọn và sao chép đoạn mã.");}}}>Sao chép</button></div><pre tabIndex={0}><code>{code}</code></pre><span role="status" className="copy-status">{status}</span></div>;}

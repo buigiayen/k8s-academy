@@ -1,0 +1,3 @@
+replicaCount: 1
+image: notes-app:0.1.0
+message: "Hello from Helm"

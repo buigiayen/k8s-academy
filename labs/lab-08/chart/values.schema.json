@@ -1,0 +1,23 @@
+{
+  "type": "object",
+  "required": [
+    "replicaCount",
+    "image",
+    "message"
+  ],
+  "properties": {
+    "replicaCount": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 4
+    },
+    "image": {
+      "type": "string",
+      "const": "notes-app:0.1.0"
+    },
+    "message": {
+      "type": "string",
+      "minLength": 1
+    }
+  }
+}

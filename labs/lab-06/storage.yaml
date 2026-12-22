@@ -1,0 +1,39 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: notes-data
+  namespace: academy-lab
+  labels: { academy.k8s.io/training: 'true' }
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests: { storage: 64Mi }
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: notes-reader
+  namespace: academy-lab
+  labels: { academy.k8s.io/training: 'true' }
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: notes-reader
+  namespace: academy-lab
+  labels: { academy.k8s.io/training: 'true' }
+rules:
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [get, list]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: notes-reader
+  namespace: academy-lab
+  labels: { academy.k8s.io/training: 'true' }
+subjects:
+  - { kind: ServiceAccount, name: notes-reader, namespace: academy-lab }
+roleRef: { kind: Role, name: notes-reader, apiGroup: rbac.authorization.k8s.io }

@@ -1,0 +1,73 @@
+## Vấn đề thực tế
+
+Bạn tạo một ghi chú, thay Pod rồi không thấy dữ liệu. Đó là cơ hội xác định dữ liệu nằm ở đâu thay vì lập tức nghi API xóa nhầm. Writable layer của container không phải nơi lưu bền vững cho ứng dụng. Volume giúp tách vòng đời dữ liệu khỏi container, còn PersistentVolumeClaim cho phép workload yêu cầu lưu trữ theo giao diện Kubernetes.
+
+Ứng dụng ghi chú lưu file `notes.json` dưới `DATA_DIR`, mặc định `/data`. Bài này gắn volume vào chính đường dẫn đó. Mount một volume ở `/backup` trong khi chương trình vẫn ghi `/data` không làm dữ liệu được bảo vệ. Luôn nối ba thông tin: đường dẫn chương trình sử dụng, mountPath trong container và volume/PVC mà Pod tham chiếu.
+
+## Giải thích
+
+Volume thuộc Pod cung cấp vị trí dữ liệu cho container theo loại volume. `emptyDir` tồn tại trong vòng đời Pod, nên có thể còn khi một container restart nhưng mất khi Pod bị xóa. PVC biểu diễn yêu cầu lưu trữ; PersistentVolume là tài nguyên lưu trữ được liên kết với yêu cầu; StorageClass mô tả lớp cung cấp. Khả năng cấp volume động phụ thuộc provisioner và cấu hình cluster, không chỉ việc viết một YAML đúng cú pháp.
+
+Ví dụ PVC đào tạo sau không chỉ định một StorageClass cụ thể; lab phải kiểm tra cluster có lớp mặc định thích hợp:
+
+```yaml
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: notes-data
+  namespace: academy-lab
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi
+```
+
+Mảnh cấu hình bên dưới nằm trong Pod spec và container tương ứng:
+
+```yaml
+containers:
+  - name: notes
+    image: notes-app:0.1.0
+    env:
+      - name: DATA_DIR
+        value: /data
+    volumeMounts:
+      - name: notes-data
+        mountPath: /data
+volumes:
+  - name: notes-data
+    persistentVolumeClaim:
+      claimName: notes-data
+```
+
+ReadWriteOnce nói về quyền mount ghi trên một node, không có nghĩa chỉ một Pod duy nhất có thể sử dụng volume trong mọi tình huống. Ngược lại, dù volume hỗ trợ nhiều nơi ghi, ứng dụng lưu JSON trong file vẫn chưa có cơ chế phối hợp ghi đồng thời. Lab vì thế dùng một replica và cách cập nhật phù hợp cho ứng dụng file đơn giản. Muốn mở rộng sản phẩm thật cần thiết kế tầng dữ liệu như database và sao lưu riêng.
+
+Giữ dữ liệu qua thay Pod khác với giữ dữ liệu qua xóa PVC, xóa PV hoặc xóa cluster kind. Reclaim policy và provisioner quyết định điều gì xảy ra sau khi giải phóng volume. Môi trường kind thường lưu dữ liệu đào tạo bên trong hạ tầng container của node, nên không được coi nó là bản sao lưu ngoài máy. Chỉ thực hiện thao tác dọn dữ liệu sau khi đã kiểm tra và hiểu rằng ghi chú giả sẽ mất.
+
+## Thực hành
+
+Theo [lab 06](/labs/lab-06), kiểm tra StorageClass và PVC trước khi thử ứng dụng:
+
+```shell
+kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy get storageclass
+kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab get pvc
+kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab describe pvc notes-data
+```
+
+Nếu PVC còn Pending, đọc Events và cơ chế binding của StorageClass; với chế độ chờ consumer, việc chưa Bound trước khi có Pod phù hợp có thể là có chủ đích. Tạo một ghi chú mang dấu hiệu dễ nhận biết như “kiểm tra PVC lần một”, lấy lại qua `/api/notes`, rồi thực hiện bước thay Pod được giới hạn trong lab. Khi Pod mới Ready, đọc lại API và so sánh nội dung ghi chú, không chỉ kiểm tra file có tồn tại.
+
+Ghi tên PVC, trạng thái và tên Pod trước/sau vào sổ học. Đừng dùng restart container để thay cho thử nghiệm thay Pod: một `emptyDir` cũng có thể sống qua restart container và khiến bạn kết luận sai về độ bền. [Tra cứu volumeMounts](/reference/volumemounts) và [storage](/reference/storage) giúp kiểm tra các đường dẫn và đơn vị.
+
+## Kết quả mong đợi
+
+Ghi chú giả vẫn đọc được sau khi Pod được thay thế, PVC không bị xóa trong thử nghiệm và chỉ có một tiến trình ghi theo thiết kế lab. Bạn giải thích được điều kiện mà bằng chứng này bao phủ: thay Pod trong cluster đang tồn tại. Nó không chứng minh khôi phục sau mất ổ đĩa, hỏng host hay xóa toàn cluster. Đó là các bài kiểm tra khôi phục cần thiết kế riêng.
+
+## Lỗi thường gặp
+
+Mount sai đường dẫn làm ứng dụng tiếp tục ghi vào filesystem container. PVC Pending có thể do thiếu StorageClass, provisioner hoặc điều kiện topology, không phải do ứng dụng Node.js. Nhiều replica cùng ghi JSON có thể làm mất cập nhật dù volume mount thành công. Không xóa PVC để chữa lỗi mà chưa đọc hậu quả; hãy bắt đầu bằng get, describe và Events rồi chỉ thay đổi tài nguyên được chỉ rõ trong lab.
+
+## Đọc tiếp
+
+[PersistentVolume 1.36](https://v1-36.docs.kubernetes.io/docs/concepts/storage/persistent-volumes/) và [volumes](https://kubernetes.io/docs/concepts/storage/volumes/) cung cấp mô hình lưu trữ.

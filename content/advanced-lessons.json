@@ -1,0 +1,82 @@
+[
+  {
+    "id":"lesson-13","slug":"ingress","title":"Ingress: đưa HTTP vào ứng dụng","summary":"Theo Host và path từ controller tới Service, phân biệt API với implementation.","level":"advanced","order":13,"duration":50,
+    "prerequisites":["lesson-07","lesson-12"],"objectives":["Giải thích IngressClass, host, path và backend Service","Kiểm tra request đúng/sai Host mà không công khai ứng dụng"],"labId":"lab-07","animationIds":["ingress"],"referenceIds":["ingress-class","ingress-host","ingress-path-type","ingress-tls"],"supportedKubernetesVersions":["1.36"],"verifiedAt":"2026-12-22",
+    "sources":["https://kubernetes.io/docs/concepts/services-networking/ingress/","https://kubernetes.io/blog/2025/11/11/ingress-nginx-retirement/"],
+    "quiz":[
+      {"question":"Tạo Ingress đã đủ để phục vụ HTTP chưa?","options":["Đủ, API server tự làm proxy","Chưa; cần controller phù hợp"],"answer":1,"explanation":"Ingress khai báo quy tắc; controller cấu hình dataplane để xử lý request."},
+      {"question":"Backend của Ingress dùng cổng nào khi Service80 chuyển tới container8080?","options":["Cổng Service80","Cổng host18080"],"answer":0,"explanation":"Ingress tham chiếu Service và cổng của Service; Service ánh xạ tiếp tới targetPort."},
+      {"question":"Ingress API đóng băng có đồng nghĩa mọi controller đều nghỉ hưu không?","options":["Có","Không"],"answer":1,"explanation":"Tình trạng API và vòng đời một dự án controller là hai vấn đề khác nhau."}
+    ]
+  },
+  {
+    "id":"lesson-14","slug":"gateway-api","title":"Gateway API và phân chia trách nhiệm","summary":"Phân biệt GatewayClass, Gateway, HTTPRoute và điều kiện chấp nhận route.","level":"advanced","order":14,"duration":45,
+    "prerequisites":["lesson-13"],"objectives":["Nối HTTPRoute với Gateway qua parentRefs","Nhận biết CRD, provider và conditions cần xác minh"],"labId":"lab-07","animationIds":["ingress"],"referenceIds":["gateway-parentrefs","ingress-host"],"supportedKubernetesVersions":["1.36"],"verifiedAt":"2026-12-22",
+    "sources":["https://gateway-api.sigs.k8s.io/concepts/api-overview/","https://gateway-api.sigs.k8s.io/guides/user-guides/http-routing/"],
+    "quiz":[
+      {"question":"HTTPRoute luôn có sẵn chỉ vì Kubernetes API hoạt động phải không?","options":["Không; cần CRD và provider phù hợp","Đúng"],"answer":0,"explanation":"Resource Gateway API phải được cài và có implementation thực thi tương thích."},
+      {"question":"parentRefs có bỏ qua chính sách allowedRoutes không?","options":["Có","Không"],"answer":1,"explanation":"Route xin gắn vào parent nhưng listener và quyền tham chiếu vẫn phải chấp nhận."},
+      {"question":"HTTPRoute tồn tại đã chứng minh backend nhận HTTP chưa?","options":["Đã chứng minh","Chưa; cần conditions và phép thử traffic"],"answer":1,"explanation":"Accepted, ResolvedRefs và trạng thái dataplane cung cấp các lớp bằng chứng riêng."}
+    ]
+  },
+  {
+    "id":"lesson-15","slug":"helm-kustomize","title":"Quản lý manifest bằng Helm và Kustomize","summary":"Render, review và kiểm tra cấu hình sandbox trước khi gửi tới cluster.","level":"advanced","order":15,"duration":55,
+    "prerequisites":["lesson-08","lesson-13"],"objectives":["Phân biệt values/template với base/overlay","Đối chiếu manifest đầu ra và tránh hai công cụ cùng quản lý một resource"],"labId":"lab-08","animationIds":[],"referenceIds":["helm-values","kustomize-resources"],"supportedKubernetesVersions":["1.36"],"verifiedAt":"2026-12-22",
+    "sources":["https://helm.sh/docs/chart_template_guide/values_files/","https://kubernetes.io/docs/tasks/manage-kubernetes-objects/kustomization/"],
+    "quiz":[
+      {"question":"replicaCount trong values có tự là trường Kubernetes không?","options":["Có","Không; template chart phải dùng nó"],"answer":1,"explanation":"Values là đầu vào của chart, không phải manifest API độc lập."},
+      {"question":"Render YAML thành công đã chứng minh ứng dụng chạy chưa?","options":["Chưa; còn schema, quyền và runtime","Đã chứng minh"],"answer":0,"explanation":"Render chỉ cho biết đầu ra từ công cụ, chưa xác minh cluster và workload."},
+      {"question":"Helm và Kustomize có nên vô tình quản lý cùng object không?","options":["Có, càng nhiều công cụ càng tốt","Không; cần ranh giới ownership rõ"],"answer":1,"explanation":"Nhiều nguồn điều khiển cùng resource dễ ghi đè và làm mất khả năng tái hiện."}
+    ]
+  },
+  {
+    "id":"lesson-16","slug":"autoscaling-hpa","title":"HPA: tự điều chỉnh số bản sao","summary":"Hiểu target CPU theo requests, metrics thiếu và giới hạn scaling.","level":"advanced","order":16,"duration":55,
+    "prerequisites":["lesson-09","lesson-15"],"objectives":["Tính đề xuất replica đơn giản và nhận diện giới hạn mô hình","Kiểm tra HPA trên notes-scale stateless mà không scale ứng dụng JSONPVC"],"labId":"lab-09","animationIds":["hpa"],"referenceIds":["hpa-metrics","hpa-max","requests"],"supportedKubernetesVersions":["1.36"],"verifiedAt":"2026-12-22",
+    "sources":["https://kubernetes.io/docs/concepts/workloads/autoscaling/horizontal-pod-autoscale/","https://kubernetes.io/docs/tasks/debug/debug-cluster/resource-metrics-pipeline/"],
+    "quiz":[
+      {"question":"CPU utilization mục tiêu HPA thường so với gì?","options":["CPU request của container được tính","Tổng RAM của node"],"answer":0,"explanation":"Mục tiêu CPU Utilization phụ thuộc requests, không phải CPU tuyệt đối của toàn host."},
+      {"question":"Metric unknown có nghĩa CPU bằng0 không?","options":["Có","Không; phải kiểm tra backend và conditions"],"answer":1,"explanation":"Thiếu số đo không phải bằng chứng workload đang rảnh."},
+      {"question":"Vì sao lab dùng notes-scale riêng?","options":["Để kiểm tra stateless mà không nhân bản tiến trình cùng ghi JSONPVC","Vì HPA chỉ hiểu tên này"],"answer":0,"explanation":"Scaling không tự tạo cơ chế phối hợp ghi và nhất quán dữ liệu cho ứng dụng file."}
+    ]
+  },
+  {
+    "id":"lesson-17","slug":"scheduling-avance","title":"Scheduling nâng cao: affinity và phân bố","summary":"Đọc ràng buộc node, toleration và topology spread để giải thích Pending.","level":"advanced","order":17,"duration":55,
+    "prerequisites":["lesson-09","lesson-16"],"objectives":["Phân biệt yêu cầu cứng, ưu tiên mềm và toleration","Nối FailedScheduling với điều kiện node và tài nguyên"],"labId":"lab-10","animationIds":["scheduling"],"referenceIds":["node-affinity","topology-spread","requests"],"supportedKubernetesVersions":["1.36"],"verifiedAt":"2026-12-22",
+    "sources":["https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/","https://kubernetes.io/docs/concepts/scheduling-eviction/taint-and-toleration/","https://kubernetes.io/docs/concepts/scheduling-eviction/topology-spread-constraints/"],
+    "quiz":[
+      {"question":"Toleration có buộc Pod chạy trên node mang taint tương ứng không?","options":["Có","Không; chỉ cho phép vượt lực đẩy đó"],"answer":1,"explanation":"Các điều kiện khác và chấm điểm scheduler vẫn quyết định vị trí."},
+      {"question":"required và preferred khác nhau ở đâu?","options":["Một bên là điều kiện bắt buộc, một bên góp ưu tiên","Không có khác biệt"],"answer":0,"explanation":"Không thỏa yêu cầu cứng có thể khiến Pod Pending dù node còn tài nguyên."},
+      {"question":"Cluster một node chứng minh phân tán nhiều zone được không?","options":["Được bằng cách đổi nhãn","Không"],"answer":1,"explanation":"Cần nhiều domain thật phù hợp; nhãn minh họa không tạo thêm điểm lỗi độc lập."}
+    ]
+  },
+  {
+    "id":"lesson-18","slug":"network-policy","title":"NetworkPolicy: kiểm chứng giới hạn kết nối","summary":"Chọn đúng Pod, hiểu luật cộng dồn và kiểm tra enforcement có điều kiện.","level":"advanced","order":18,"duration":55,
+    "prerequisites":["lesson-12","lesson-17"],"objectives":["Đọc selector và ingress rule đúng quan hệ AND/OR","Phân biệt policy tồn tại với CNI thực thi và thử cả allow/deny"],"labId":"lab-11","animationIds":[],"referenceIds":["networkpolicy-ingress","selector"],"supportedKubernetesVersions":["1.36"],"verifiedAt":"2026-12-22",
+    "sources":["https://kubernetes.io/docs/concepts/services-networking/network-policies/","https://kubernetes.io/docs/tasks/administer-cluster/declare-network-policy/"],
+    "quiz":[
+      {"question":"API nhận NetworkPolicy đã chứng minh traffic bị chặn chưa?","options":["Chưa; cần CNI hỗ trợ và phép thử","Rồi"],"answer":0,"explanation":"Resource có thể tồn tại trong khi plugin mạng không thực thi chính sách."},
+      {"question":"Quyền cho phép từ nhiều NetworkPolicy thường kết hợp thế nào?","options":["Theo thứ tự file","Cộng dồn các quyền cho phép"],"answer":1,"explanation":"Một policy khác có thể cho phép traffic mà bạn tưởng đã bị chặn."},
+      {"question":"Phép thử deny timeout có đủ một mình không?","options":["Đủ","Chưa; cần chứng minh server và đường allow vẫn hoạt động"],"answer":1,"explanation":"Timeout cũng có thể do server hỏng, sai cổng hoặc lỗi mạng khác."}
+    ]
+  },
+  {
+    "id":"lesson-19","slug":"giam-sat","title":"Quan sát hệ thống qua logs, Events và metrics","summary":"Đi từ triệu chứng tới bằng chứng, biết giới hạn dữ liệu và tránh kết luận vội.","level":"advanced","order":19,"duration":45,
+    "prerequisites":["lesson-11","lesson-18"],"objectives":["Chọn bằng chứng phù hợp cho ứng dụng, scheduling và mạng","Ghi báo cáo sự cố ngắn không chứa dữ liệu nhạy cảm"],"labId":"lab-12","animationIds":[],"referenceIds":["logs","describe","journalctl","ss"],"supportedKubernetesVersions":["1.36"],"verifiedAt":"2026-12-22",
+    "sources":["https://kubernetes.io/docs/concepts/cluster-administration/logging/","https://kubernetes.io/docs/tasks/debug/debug-cluster/resource-metrics-pipeline/","https://kubernetes.io/docs/tasks/debug/debug-application/"],
+    "quiz":[
+      {"question":"kubectl top có phải kho metric lịch sử đầy đủ không?","options":["Không; nó phản ánh số đo gần hiện tại từ Metrics API","Có"],"answer":0,"explanation":"Phân tích lịch sử cần hệ thống thu thập và lưu giữ riêng."},
+      {"question":"Readiness200 chứng minh mọi thao tác ghi file thành công chưa?","options":["Rồi","Chưa; phụ thuộc logic endpoint và cần kiểm tra nghiệp vụ"],"answer":1,"explanation":"Một health endpoint chỉ bao phủ các điều kiện ứng dụng thực sự kiểm tra."},
+      {"question":"Khi báo sự cố nên thu thập gì trước?","options":["Toàn bộ Secret và kubeconfig","Triệu chứng, thời điểm, trạng thái và log giới hạn đã lọc"],"answer":1,"explanation":"Bằng chứng cần đủ tái hiện nhưng không làm lộ dữ liệu truy cập hay dữ liệu người học."}
+    ]
+  },
+  {
+    "id":"lesson-20","slug":"statefulset-jobs","title":"StatefulSet và Job: chọn đúng vòng đời","summary":"Danh tính ổn định, volume riêng và công việc hữu hạn với khả năng chạy lại.","level":"advanced","order":20,"duration":55,
+    "prerequisites":["lesson-10","lesson-17","lesson-19"],"objectives":["Nối StatefulSet với headless Service và claim riêng","Phân biệt tác vụ Job hoàn tất với dịch vụ chạy liên tục"],"labId":"lab-10","animationIds":[],"referenceIds":["statefulset-service","job-backoff","storage"],"supportedKubernetesVersions":["1.36"],"verifiedAt":"2026-12-22",
+    "sources":["https://kubernetes.io/docs/concepts/workloads/controllers/statefulset/","https://kubernetes.io/docs/concepts/workloads/controllers/job/","https://kubernetes.io/docs/concepts/services-networking/service/#headless-services"],
+    "quiz":[
+      {"question":"StatefulSet có tự làm file JSON thành database phân tán không?","options":["Không","Có"],"answer":0,"explanation":"Danh tính và volume ổn định không tạo cơ chế đồng bộ hay giao dịch dữ liệu."},
+      {"question":"serviceName có tự tạo headless Service không?","options":["Có","Không; Service phải được khai báo"],"answer":1,"explanation":"Trường này tham chiếu resource mạng chịu trách nhiệm danh tính của tập Pod."},
+      {"question":"backoffLimit của Job có phải timeout giây không?","options":["Có","Không; nó giới hạn retry theo cơ chế Job"],"answer":1,"explanation":"Giới hạn thời gian chạy là khái niệm khác; tác vụ còn cần xử lý khả năng thực thi lại."}
+    ]
+  }
+]

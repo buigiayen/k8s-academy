@@ -1,0 +1,52 @@
+apiVersion: "apps/v1"
+kind: "Deployment"
+metadata:
+  name: "notes-scale"
+  namespace: "academy-lab"
+  labels:
+    "academy.k8s.io/training": "true"
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: "notes-scale"
+  template:
+    metadata:
+      labels:
+        app: "notes-scale"
+        "academy.k8s.io/training": "true"
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        fsGroup: 1000
+      containers:
+        -
+          name: "notes"
+          image: "notes-app:0.1.0"
+          imagePullPolicy: "Never"
+          ports:
+            -
+              name: "http"
+              containerPort: 8080
+          resources:
+            requests:
+              cpu: "50m"
+              memory: "32Mi"
+            limits:
+              cpu: "250m"
+              memory: "128Mi"
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - "ALL"
+          volumeMounts:
+            -
+              name: "data"
+              mountPath: "/data"
+      volumes:
+        -
+          name: "data"
+          emptyDir: {}

@@ -1,0 +1,49 @@
+## Vấn đề thực tế
+
+Một thay đổi cấu hình đã được apply, nhưng rollout mãi chưa hoàn tất. Người dùng muốn biết ứng dụng còn hoạt động không, còn bạn cần xác định bản mới vướng ở image, startup, readiness hay tài nguyên. Thay vì xóa toàn bộ workload để làm lại, bài này tập trung vào một quy trình chẩn đoán có bằng chứng và khả năng quay về phiên bản trước.
+
+Với ứng dụng ghi chú, lab thay đổi `APP_MESSAGE` trong Pod template để tạo một rollout lành mạnh rồi thực hành rollback. Lab không cố tình làm hỏng workload; tình huống readiness thất bại được thử trong mô phỏng. Chúng ta vẫn dùng image `notes-app:0.1.0` đã được nạp vào kind. Không cần tự bịa tag image chưa tồn tại chỉ để gọi đó là “phiên bản mới”. Phiên bản của cấu hình triển khai và phiên bản image là hai khái niệm liên quan nhưng không đồng nhất.
+
+## Giải thích
+
+RollingUpdate của Deployment thay dần Pod theo ngân sách `maxSurge` và `maxUnavailable`. Surge cho phép số Pod tạm vượt mong muốn; unavailable giới hạn phần không sẵn sàng được chấp nhận trong tiến trình cập nhật. Giá trị phần trăm có quy tắc làm tròn khác nhau, nên với số replica nhỏ hãy tính ra số nguyên trước khi dự đoán hành vi. Không được đặt đồng thời cả hai bằng không.
+
+Readiness là tín hiệu quan trọng để Pod mới được coi là sẵn sàng. Nếu probe sai đường dẫn, container có thể Running nhưng rollout vẫn không đạt mong muốn. `rollout status` giúp theo dõi kết quả, nhưng việc hết thời gian chờ của lệnh chỉ là bằng chứng chưa hoàn tất trong khoảng chờ. Nó không tự động rollback. Tương tự, Deployment báo không tiến triển không có nghĩa hệ thống đã quay lại cấu hình trước.
+
+Lịch sử rollout gắn với các thay đổi Pod template và ReplicaSet được lưu lại. Scale số lượng không giống thay template. Rollback đưa template về revision được chọn; nó không hoàn tác dữ liệu ứng dụng, không khôi phục ConfigMap đã sửa ở resource khác và không chạy ngược mọi thao tác của bạn. Trước khi rollback, xác định thay đổi nào gây lỗi và trạng thái nào bạn thật sự muốn phục hồi.
+
+Một quy trình có thể áp dụng lặp lại gồm: xác nhận context/namespace, đọc Deployment, tìm Pod lỗi, xem Events và container state, đọc log có giới hạn, kiểm tra endpoint hoặc HTTP, rồi mới sửa một nguyên nhân. Ghi thời điểm cùng thay đổi cấu hình giúp liên kết tín hiệu với hành động. Không đổ toàn bộ log chứa dữ liệu ứng dụng lên một nơi chia sẻ chỉ vì cần trợ giúp.
+
+## Thực hành
+
+Theo [lab 05](/labs/lab-05). Trước khi đổi cấu hình thông điệp, chụp trạng thái lành mạnh bằng các lệnh đọc:
+
+```shell
+kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab rollout history deployment/notes
+kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab get deployment notes
+kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab get pods -l app=notes
+kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab logs deployment/notes --tail=50
+```
+
+Thực hiện thay đổi có kiểm soát của lab rồi chờ:
+
+```shell
+kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab rollout status deployment/notes --timeout=120s
+kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab get events --sort-by=.metadata.creationTimestamp
+```
+
+Nếu lệnh chờ thất bại, giữ nguyên thông báo và đọc Events trước khi khôi phục. Dùng các bước restore hoặc rollback của lab, không đổi nhiều trường cùng lúc. Sau khi Deployment Ready trở lại, kiểm tra `/readyz`, trang chủ và API qua Service. Nếu đang port-forward tới một Pod bị thay, mở lại phiên chuyển tiếp khi cần; đường hầm cũ không tự chứng minh bản mới hỏng.
+
+Mở mô phỏng rollout. Dừng ở mỗi bước và ghi số Pod cũ, Pod mới, Pod Ready. So sánh những con số đó với `replicas`, surge và unavailable. Mô phỏng là mô hình hữu hạn để học ngân sách; cluster thật có tải image, điều kiện scheduling và termination làm thời gian dài hơn. Đặc biệt, file-based storage một replica cần chiến lược riêng của lab, không áp dụng máy móc giả định nhiều tiến trình ghi an toàn.
+
+## Kết quả mong đợi
+
+Bạn hoàn tất thay đổi thông điệp, rollback và xác minh lại hành vi ứng dụng. Trong mô phỏng, bật readiness thất bại để giải thích vì sao rollout chờ và bản cũ tiếp tục phục vụ. Bạn phân biệt timeout của client với tiến trình rollout và biết rollback chỉ tác động phần nào. Khi gặp lỗi thực tế, dùng quy trình thu thập bằng chứng đã học; không ghi nhận lab này là một lần khôi phục sự cố thật nếu chỉ chạy rollout lành mạnh.
+
+## Lỗi thường gặp
+
+Xóa Pod liên tục có thể xóa mất bằng chứng trong khi controller vẫn tạo Pod từ template lỗi. Xem log của Pod khỏe không trả lời vì sao Pod mới không Ready. Không lấy việc rollback thành công làm bằng chứng dữ liệu đã được sao lưu. Với `CrashLoopBackOff`, xem thêm log container lần trước; với `FailedScheduling`, bắt đầu bằng Events và request tài nguyên. Luôn sửa nguyên nhân tại nguồn khai báo để lần apply tiếp theo không tái tạo lỗi.
+
+## Đọc tiếp
+
+[Deployment 1.36](https://v1-36.docs.kubernetes.io/docs/concepts/workloads/controllers/deployment/), [debug ứng dụng](https://kubernetes.io/docs/tasks/debug/debug-application/) và [describe](/reference/describe) hỗ trợ quy trình chẩn đoán.

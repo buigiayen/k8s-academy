@@ -1,0 +1,13 @@
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+    rollingUpdate: null
+  template:
+    spec:
+      serviceAccountName: notes-reader
+      automountServiceAccountToken: false
+      volumes:
+        - name: data
+          emptyDir: null
+          persistentVolumeClaim: { claimName: notes-data }

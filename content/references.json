@@ -1,0 +1,520 @@
+[
+  {
+    "id": "replicas",
+    "category": "yaml",
+    "title": "Số bản sao mong muốn",
+    "resource": "Deployment",
+    "fieldPath": "spec.replicas",
+    "type": "integer",
+    "description": "Số Pod mong muốn, khác số Ready đang quan sát.",
+    "keywords": [
+      "bản sao",
+      "replica",
+      "quy mô"
+    ],
+    "version": "Kubernetes 1.36 · apps/v1",
+    "requiredCondition": "Tùy chọn.",
+    "defaultStatus": "verified",
+    "defaultValue": "1",
+    "constraints": "Số nguyên không âm; 0 là dừng toàn bộ bản sao của Deployment.",
+    "example": "spec:\n  replicas: 2",
+    "invalidExample": "spec:\n  replicas: two",
+    "commonMistake": "Nhầm replicas với số node hoặc số bản sao đã sẵn sàng.",
+    "sources": [
+      "https://kubernetes.io/docs/reference/kubernetes-api/apps/deployment-v1/"
+    ],
+    "verifiedAt": "2026-12-22"
+  },
+  {
+    "id": "image",
+    "category": "yaml",
+    "title": "Image của container",
+    "resource": "Pod",
+    "fieldPath": "spec.containers[].image",
+    "type": "string",
+    "description": "Tên image dùng để khởi động container; trong Deployment nằm dưới spec.template.spec.",
+    "keywords": [
+      "ảnh",
+      "container",
+      "imagePullPolicy",
+      "tag",
+      "digest"
+    ],
+    "version": "Kubernetes 1.36 · v1",
+    "requiredCondition": "Container ứng dụng trong các manifest lab phải có image.",
+    "defaultStatus": "none",
+    "constraints": "Dùng tag cụ thể hoặc digest; image phải được runtime truy cập. Tag cục bộ cần nạp vào node kind.",
+    "example": "spec:\n  containers:\n    - name: notes\n      image: notes-app:0.1.0\n      imagePullPolicy: IfNotPresent",
+    "commonMistake": "Cho rằng image có ở Docker host thì node kind luôn dùng được; hoặc dùng latest khiến khó tái hiện.",
+    "sources": [
+      "https://kubernetes.io/docs/concepts/containers/images/"
+    ],
+    "verifiedAt": "2026-12-22"
+  },
+  {
+    "id": "ports",
+    "category": "yaml",
+    "title": "Cổng mô tả trong container",
+    "resource": "Pod",
+    "fieldPath": "spec.containers[].ports[].containerPort",
+    "type": "integer",
+    "description": "Mô tả cổng container; không tự mở cổng host, tạo Service hay ép ứng dụng lắng nghe.",
+    "keywords": [
+      "cổng",
+      "port",
+      "targetPort",
+      "containerPort"
+    ],
+    "version": "Kubernetes 1.36 · v1",
+    "requiredCondition": "Danh sách ports tùy chọn; containerPort cần có khi khai báo phần tử cổng.",
+    "defaultStatus": "none",
+    "constraints": "Cổng container từ 1 đến 65535. Với Service, phân biệt port và targetPort.",
+    "example": "spec:\n  containers:\n    - name: notes\n      image: notes-app:0.1.0\n      ports:\n        - name: http\n          containerPort: 8080",
+    "invalidExample": "containerPort: 70000",
+    "commonMistake": "Đổi containerPort nhưng không đổi cấu hình server, hoặc nhầm nó với cổng host.",
+    "sources": [
+      "https://kubernetes.io/docs/reference/kubernetes-api/core/pod-v1/",
+      "https://v1-36.docs.kubernetes.io/docs/concepts/services-networking/service/"
+    ],
+    "verifiedAt": "2026-12-22"
+  },
+  {
+    "id": "selector",
+    "category": "yaml",
+    "title": "Selector của Deployment",
+    "resource": "Deployment",
+    "fieldPath": "spec.selector.matchLabels",
+    "type": "map<string,string>",
+    "description": "Chọn Pod theo nhãn; phải phù hợp với nhãn Pod template.",
+    "keywords": [
+      "nhãn",
+      "label",
+      "matchLabels",
+      "chọn Pod"
+    ],
+    "version": "Kubernetes 1.36 · apps/v1",
+    "requiredCondition": "spec.selector bắt buộc với Deployment apps/v1; matchLabels là một cách khai báo selector.",
+    "defaultStatus": "none",
+    "constraints": "Selector không rỗng và phải khớp template; selector Deployment không được đổi sau khi tạo.",
+    "example": "spec:\n  selector:\n    matchLabels:\n      app: notes\n  template:\n    metadata:\n      labels:\n        app: notes",
+    "commonMistake": "Đặt nhãn ở metadata gốc của Deployment nhưng quên nhãn dưới template. Service cũng có selector nhưng cấu trúc khác.",
+    "sources": [
+      "https://kubernetes.io/docs/reference/kubernetes-api/apps/deployment-v1/",
+      "https://kubernetes.io/docs/concepts/overview/working-with-objects/labels/"
+    ],
+    "verifiedAt": "2026-12-22"
+  },
+  {
+    "id": "requests",
+    "category": "yaml",
+    "title": "Tài nguyên yêu cầu",
+    "resource": "Pod",
+    "fieldPath": "spec.containers[].resources.requests",
+    "type": "map<string,Quantity>",
+    "description": "Thông tin tài nguyên dùng trong scheduling; không phải phép đo sử dụng tức thời.",
+    "keywords": [
+      "tài nguyên",
+      "cpu",
+      "memory",
+      "scheduling",
+      "đặt chỗ"
+    ],
+    "version": "Kubernetes 1.36 · v1",
+    "requiredCondition": "Tùy chọn theo API nhưng có thể bị chính sách namespace yêu cầu hoặc bổ sung.",
+    "defaultStatus": "unverified",
+    "constraints": "Không có default cố định cho mọi cluster. CPU 100m = 0,1 CPU; memory 64Mi dùng đơn vị nhị phân. Request không vượt limit tương ứng.",
+    "example": "resources:\n  requests:\n    cpu: 100m\n    memory: 64Mi",
+    "commonMistake": "Dùng tải CPU tức thời để kết luận Pod chắc được xếp node; nhầm 64m memory với 64Mi.",
+    "sources": [
+      "https://v1-36.docs.kubernetes.io/docs/concepts/configuration/manage-resources-containers/"
+    ],
+    "verifiedAt": "2026-12-22"
+  },
+  {
+    "id": "limits",
+    "category": "yaml",
+    "title": "Giới hạn tài nguyên",
+    "resource": "Pod",
+    "fieldPath": "spec.containers[].resources.limits",
+    "type": "map<string,Quantity>",
+    "description": "Ngưỡng thực thi theo từng tài nguyên; CPU và memory không bị xử lý giống nhau.",
+    "keywords": [
+      "giới hạn",
+      "OOMKilled",
+      "throttle",
+      "CPU",
+      "bộ nhớ"
+    ],
+    "version": "Kubernetes 1.36 · v1",
+    "requiredCondition": "Tùy chọn theo API; LimitRange hoặc ResourceQuota có thể áp thêm điều kiện.",
+    "defaultStatus": "unverified",
+    "constraints": "CPU có thể bị throttle; memory vượt ngưỡng có thể dẫn tới OOM kill. Cần đo ứng dụng trước khi chọn giá trị.",
+    "example": "resources:\n  limits:\n    cpu: 500m\n    memory: 128Mi",
+    "commonMistake": "Cho rằng vượt CPU limit luôn restart container hoặc coi ví dụ đào tạo là sizing production.",
+    "sources": [
+      "https://v1-36.docs.kubernetes.io/docs/concepts/configuration/manage-resources-containers/"
+    ],
+    "verifiedAt": "2026-12-22"
+  },
+  {
+    "id": "readiness",
+    "category": "yaml",
+    "title": "Readiness probe",
+    "resource": "Pod",
+    "fieldPath": "spec.containers[].readinessProbe",
+    "type": "Probe object",
+    "description": "Kiểm tra container có sẵn sàng nhận traffic hay không; không tự restart vì readiness thất bại.",
+    "keywords": [
+      "sẵn sàng",
+      "ready",
+      "probe",
+      "health"
+    ],
+    "version": "Kubernetes 1.36 · v1",
+    "requiredCondition": "Tùy chọn; nên có khi ứng dụng cần báo khả năng phục vụ.",
+    "defaultStatus": "none",
+    "constraints": "Chọn đúng một loại handler phù hợp; HTTP endpoint và port phải đúng ứng dụng. Không nhầm trạng thái Pod Running với Ready.",
+    "example": "readinessProbe:\n  httpGet:\n    path: /readyz\n    port: 8080\n  initialDelaySeconds: 2\n  periodSeconds: 5",
+    "commonMistake": "Dùng readiness như cơ chế khởi động lại, hoặc khai báo đường dẫn không tồn tại.",
+    "sources": [
+      "https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/"
+    ],
+    "verifiedAt": "2026-12-22"
+  },
+  {
+    "id": "liveness",
+    "category": "yaml",
+    "title": "Liveness probe",
+    "resource": "Pod",
+    "fieldPath": "spec.containers[].livenessProbe",
+    "type": "Probe object",
+    "description": "Phát hiện container cần khởi động lại khi probe thất bại đủ ngưỡng.",
+    "keywords": [
+      "sống",
+      "restart",
+      "healthz",
+      "probe"
+    ],
+    "version": "Kubernetes 1.36 · v1",
+    "requiredCondition": "Tùy chọn; chỉ dùng kiểm tra mà restart có khả năng khắc phục.",
+    "defaultStatus": "none",
+    "constraints": "Không khai báo đồng thời nhiều handler. Cân nhắc startupProbe cho khởi động chậm; tránh restart dây chuyền khi dependency lỗi.",
+    "example": "livenessProbe:\n  httpGet:\n    path: /healthz\n    port: 8080\n  initialDelaySeconds: 5\n  periodSeconds: 10",
+    "commonMistake": "Đặt probe quá gắt hoặc phụ thuộc hệ thống ngoài khiến một lỗi mạng biến thành vòng restart.",
+    "sources": [
+      "https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/"
+    ],
+    "verifiedAt": "2026-12-22"
+  },
+  {
+    "id": "envfrom",
+    "category": "yaml",
+    "title": "Nguồn biến môi trường",
+    "resource": "Pod",
+    "fieldPath": "spec.containers[].envFrom",
+    "type": "array<EnvFromSource>",
+    "description": "Đưa các khóa từ ConfigMap hoặc Secret vào môi trường container lúc khởi động.",
+    "keywords": [
+      "môi trường",
+      "env",
+      "cấu hình",
+      "ConfigMap",
+      "Secret"
+    ],
+    "version": "Kubernetes 1.36 · v1",
+    "requiredCondition": "Tùy chọn. Nguồn bắt buộc phải tồn tại nếu không đánh optional.",
+    "defaultStatus": "none",
+    "constraints": "ConfigMap/Secret cùng namespace với Pod. Môi trường tiến trình không tự đổi khi resource nguồn thay đổi.",
+    "example": "envFrom:\n  - configMapRef:\n      name: notes-config",
+    "commonMistake": "Sửa ConfigMap rồi mong env trong Pod đang chạy đổi ngay; hoặc dùng ref chéo namespace.",
+    "sources": [
+      "https://kubernetes.io/docs/concepts/configuration/configmap/",
+      "https://kubernetes.io/docs/concepts/configuration/secret/"
+    ],
+    "verifiedAt": "2026-12-22"
+  },
+  {
+    "id": "volumemounts",
+    "category": "yaml",
+    "title": "Gắn volume vào container",
+    "resource": "Pod",
+    "fieldPath": "spec.containers[].volumeMounts",
+    "type": "array<VolumeMount>",
+    "description": "Ánh xạ volume đã khai báo trong Pod tới đường dẫn container dùng để đọc ghi.",
+    "keywords": [
+      "volume",
+      "mountPath",
+      "thư mục",
+      "dữ liệu"
+    ],
+    "version": "Kubernetes 1.36 · v1",
+    "requiredCondition": "Tùy chọn; name và mountPath bắt buộc khi khai báo một mount.",
+    "defaultStatus": "none",
+    "constraints": "name phải khớp spec.volumes[].name; mountPath là đường dẫn trong container. Mount không tự bảo đảm sao lưu.",
+    "example": "volumeMounts:\n  - name: notes-data\n    mountPath: /data",
+    "commonMistake": "Mount /backup trong khi DATA_DIR vẫn là /data; hoặc nhầm volume với cơ chế đồng bộ nhiều tiến trình.",
+    "sources": [
+      "https://kubernetes.io/docs/concepts/storage/volumes/",
+      "https://kubernetes.io/docs/reference/kubernetes-api/core/pod-v1/"
+    ],
+    "verifiedAt": "2026-12-22"
+  },
+  {
+    "id": "storage",
+    "category": "yaml",
+    "title": "Dung lượng yêu cầu của PVC",
+    "resource": "PersistentVolumeClaim",
+    "fieldPath": "spec.resources.requests.storage",
+    "type": "Quantity",
+    "description": "Dung lượng lưu trữ workload yêu cầu; khác memory request của container.",
+    "keywords": [
+      "PVC",
+      "ổ đĩa",
+      "dung lượng",
+      "lưu trữ",
+      "StorageClass"
+    ],
+    "version": "Kubernetes 1.36 · v1",
+    "requiredCondition": "Khai báo trong PVC của lab; việc cấp volume phụ thuộc StorageClass/provisioner.",
+    "defaultStatus": "none",
+    "constraints": "Dùng Quantity hợp lệ như 1Gi. Có thể Pending do provisioner, topology hoặc chờ consumer; không chỉ do thiếu dung lượng.",
+    "example": "apiVersion: v1\nkind: PersistentVolumeClaim\nmetadata:\n  name: notes-data\n  namespace: academy-lab\nspec:\n  accessModes:\n    - ReadWriteOnce\n  resources:\n    requests:\n      storage: 1Gi",
+    "commonMistake": "Nhầm requests.storage với RAM, hoặc xóa PVC để xử lý Pending mà chưa xem hậu quả dữ liệu.",
+    "sources": [
+      "https://v1-36.docs.kubernetes.io/docs/concepts/storage/persistent-volumes/",
+      "https://kubernetes.io/docs/reference/kubernetes-api/core/persistent-volume-claim-v1/"
+    ],
+    "verifiedAt": "2026-12-22"
+  },
+  {
+    "id": "serviceaccount",
+    "category": "yaml",
+    "title": "Danh tính ServiceAccount của Pod",
+    "resource": "Pod",
+    "fieldPath": "spec.serviceAccountName",
+    "type": "string",
+    "description": "Chọn danh tính workload khi truy cập Kubernetes API, khác tài khoản đăng nhập khóa học.",
+    "keywords": [
+      "danh tính",
+      "RBAC",
+      "quyền",
+      "token"
+    ],
+    "version": "Kubernetes 1.36 · v1",
+    "requiredCondition": "Tùy chọn; ServiceAccount chỉ định phải có trong cùng namespace.",
+    "defaultStatus": "verified",
+    "defaultValue": "default",
+    "constraints": "Tên tham chiếu resource cùng namespace; không tự cấp quyền API. Có thể tắt mount token nếu ứng dụng không cần API.",
+    "example": "spec:\n  serviceAccountName: notes-reader\n  automountServiceAccountToken: false",
+    "commonMistake": "Cho rằng đặt tên reader tự tạo quyền đọc, hoặc cho ứng dụng cluster-admin để hết lỗi.",
+    "sources": [
+      "https://kubernetes.io/docs/concepts/security/service-accounts/",
+      "https://kubernetes.io/docs/reference/access-authn-authz/rbac/"
+    ],
+    "verifiedAt": "2026-12-22"
+  },
+  {
+    "id": "get",
+    "category": "kubectl",
+    "title": "Liệt kê tài nguyên",
+    "resource": "kubectl get",
+    "fieldPath": "kubectl get TYPE [NAME]",
+    "type": "command",
+    "description": "Xem tài nguyên từ API, dùng -o wide/yaml/json để đổi định dạng.",
+    "keywords": [
+      "liệt kê",
+      "xem",
+      "pod",
+      "danh sách"
+    ],
+    "version": "kubectl tương thích Kubernetes 1.36; kiểm tra kubectl version --client",
+    "requiredCondition": "Tùy chọn tra cứu; cần kubeconfig đào tạo cho ví dụ.",
+    "defaultStatus": "none",
+    "constraints": "Chỉ đọc; cần quyền get/list/watch tương ứng. Danh sách trống khác lỗi kết nối.",
+    "example": "kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab get pods -o wide",
+    "commonMistake": "Quên namespace hoặc coi kết quả trống là cluster bị hỏng.",
+    "sources": [
+      "https://kubernetes.io/docs/reference/kubectl/generated/kubectl_get/"
+    ],
+    "verifiedAt": "2026-12-22"
+  },
+  {
+    "id": "describe",
+    "category": "kubectl",
+    "title": "Đọc chi tiết và Events",
+    "resource": "kubectl describe",
+    "fieldPath": "kubectl describe TYPE NAME",
+    "type": "command",
+    "description": "Trình bày chi tiết dễ đọc, gồm nhiều thông tin trạng thái và Events liên quan.",
+    "keywords": [
+      "chi tiết",
+      "sự kiện",
+      "Events",
+      "debug"
+    ],
+    "version": "kubectl tương thích Kubernetes 1.36; kiểm tra kubectl version --client",
+    "requiredCondition": "Tùy chọn tra cứu; cần kubeconfig đào tạo cho ví dụ.",
+    "defaultStatus": "none",
+    "constraints": "Cần quyền đọc; output cho người dùng, không phải định dạng ổn định để parse bằng script.",
+    "example": "kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab describe deployment notes",
+    "commonMistake": "Chỉ đọc log khi Pod chưa được schedule, bỏ qua Events giải thích nguyên nhân.",
+    "sources": [
+      "https://kubernetes.io/docs/reference/kubectl/generated/kubectl_describe/"
+    ],
+    "verifiedAt": "2026-12-22"
+  },
+  {
+    "id": "logs",
+    "category": "kubectl",
+    "title": "Đọc log container",
+    "resource": "kubectl logs",
+    "fieldPath": "kubectl logs RESOURCE",
+    "type": "command",
+    "description": "Đọc stdout/stderr container qua API; --previous xem instance container kết thúc trước đó nếu có.",
+    "keywords": [
+      "nhật ký",
+      "log",
+      "container",
+      "previous"
+    ],
+    "version": "kubectl tương thích Kubernetes 1.36; kiểm tra kubectl version --client",
+    "requiredCondition": "Tùy chọn tra cứu; cần kubeconfig đào tạo cho ví dụ.",
+    "defaultStatus": "none",
+    "constraints": "Giới hạn --tail/--since; chọn -c khi nhiều container. Không in dữ liệu nhạy cảm để chia sẻ.",
+    "example": "kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab logs deployment/notes --tail=50",
+    "commonMistake": "Mong logs trả log ứng dụng chưa từng khởi động, hoặc log của mọi Pod cũ đã bị xóa.",
+    "sources": [
+      "https://kubernetes.io/docs/reference/kubectl/generated/kubectl_logs/"
+    ],
+    "verifiedAt": "2026-12-22"
+  },
+  {
+    "id": "explain",
+    "category": "kubectl",
+    "title": "Tra schema trực tiếp",
+    "resource": "kubectl explain",
+    "fieldPath": "kubectl explain RESOURCE.FIELD",
+    "type": "command",
+    "description": "Tra trường, kiểu dữ liệu và mô tả từ schema API mà server cung cấp.",
+    "keywords": [
+      "thuộc tính",
+      "schema",
+      "field",
+      "trường"
+    ],
+    "version": "kubectl tương thích Kubernetes 1.36; kiểm tra kubectl version --client",
+    "requiredCondition": "Tùy chọn tra cứu; cần kubeconfig đào tạo cho ví dụ.",
+    "defaultStatus": "none",
+    "constraints": "Cần truy cập API; dùng --api-version để chọn API khi cần. Không thay thế kiểm tra runtime.",
+    "example": "kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab explain deployment.spec.replicas --api-version=apps/v1",
+    "commonMistake": "Xem schema của cluster khác baseline hoặc coi explain thành công là ứng dụng hoạt động.",
+    "sources": [
+      "https://kubernetes.io/docs/reference/kubectl/generated/kubectl_explain/"
+    ],
+    "verifiedAt": "2026-12-22"
+  },
+  {
+    "id": "systemctl",
+    "category": "system",
+    "title": "Kiểm tra dịch vụ systemd",
+    "resource": "systemd",
+    "fieldPath": "systemctl status",
+    "type": "command",
+    "description": "Quan sát trạng thái service trên Linux dùng systemd; không phải lệnh PowerShell.",
+    "keywords": [
+      "dịch vụ",
+      "service",
+      "Linux",
+      "kubelet",
+      "systemd"
+    ],
+    "version": "Linux; kiểm tra phiên bản công cụ bằng --version trên máy thực tế",
+    "requiredCondition": "Chỉ dùng khi chẩn đoán lớp Linux tương ứng; không bắt buộc chạy trên Windows.",
+    "defaultStatus": "none",
+    "constraints": "Chỉ áp dụng host hoặc node Linux có systemd; không tự giả định Docker Desktop host chạy systemd.",
+    "example": "systemctl --version\nsystemctl status kubelet --no-pager",
+    "commonMistake": "Chạy trực tiếp trên Windows, hoặc restart kubelet của máy thật khi chưa hiểu ảnh hưởng.",
+    "sources": [
+      "https://www.freedesktop.org/software/systemd/man/latest/systemctl.html"
+    ],
+    "verifiedAt": "2026-12-22"
+  },
+  {
+    "id": "journalctl",
+    "category": "system",
+    "title": "Đọc nhật ký systemd",
+    "resource": "systemd journal",
+    "fieldPath": "journalctl -u",
+    "type": "command",
+    "description": "Lọc log của systemd journal theo unit, boot và thời gian để chẩn đoán hạ tầng Linux.",
+    "keywords": [
+      "nhật ký",
+      "Linux",
+      "journal",
+      "kubelet",
+      "systemd"
+    ],
+    "version": "Linux; kiểm tra phiên bản công cụ bằng --version trên máy thực tế",
+    "requiredCondition": "Chỉ dùng khi chẩn đoán lớp Linux tương ứng; không bắt buộc chạy trên Windows.",
+    "defaultStatus": "none",
+    "constraints": "Quyền đọc log tùy máy; dùng phạm vi nhỏ. Không yêu cầu log node cho các lab ứng dụng thông thường.",
+    "example": "journalctl --version\njournalctl -u kubelet --since \"10 minutes ago\" --no-pager -n 50",
+    "commonMistake": "Mong có log kubelet trên host không chạy kubelet, hoặc đưa toàn bộ journal lên nơi chia sẻ.",
+    "sources": [
+      "https://www.freedesktop.org/software/systemd/man/latest/journalctl.html"
+    ],
+    "verifiedAt": "2026-12-22"
+  },
+  {
+    "id": "ss",
+    "category": "system",
+    "title": "Kiểm tra socket đang lắng nghe",
+    "resource": "Linux iproute2",
+    "fieldPath": "ss -lnt",
+    "type": "command",
+    "description": "Hiển thị TCP socket ở trạng thái listen bằng địa chỉ và cổng số.",
+    "keywords": [
+      "socket",
+      "cổng",
+      "network",
+      "TCP",
+      "listen"
+    ],
+    "version": "Linux; kiểm tra phiên bản công cụ bằng --version trên máy thực tế",
+    "requiredCondition": "Chỉ dùng khi chẩn đoán lớp Linux tương ứng; không bắt buộc chạy trên Windows.",
+    "defaultStatus": "none",
+    "constraints": "Chỉ áp dụng namespace mạng hiện tại trên Linux; kết quả host khác kết quả trong Pod. Không phải lệnh Windows mặc định.",
+    "example": "ss --version\nss -lnt",
+    "commonMistake": "Thấy cổng trên host rồi suy ra chương trình trong Pod cũng đang nghe đúng, hoặc bỏ qua network namespace.",
+    "sources": [
+      "https://man7.org/linux/man-pages/man8/ss.8.html"
+    ],
+    "verifiedAt": "2026-12-22"
+  },
+  {
+    "id": "cgroup",
+    "category": "system",
+    "title": "Nhóm kiểm soát tài nguyên Linux",
+    "resource": "Linux cgroup v2",
+    "fieldPath": "/sys/fs/cgroup/cgroup.controllers",
+    "type": "file / kernel interface",
+    "description": "cgroup tổ chức tiến trình và áp chính sách tài nguyên; runtime và kubelet dùng cơ chế hệ điều hành này.",
+    "keywords": [
+      "CPU",
+      "memory",
+      "tài nguyên",
+      "Linux",
+      "kernel"
+    ],
+    "version": "Linux cgroup v2; kiểm tra hierarchy thực tế",
+    "requiredCondition": "Chỉ dùng khi chẩn đoán lớp Linux tương ứng; không bắt buộc chạy trên Windows.",
+    "defaultStatus": "none",
+    "constraints": "Chỉ đọc trong môi trường Linux có cgroup v2; container có thể nhìn cây cgroup bị giới hạn. Không chỉnh tay các file điều khiển của node.",
+    "example": "cat /sys/fs/cgroup/cgroup.controllers",
+    "commonMistake": "Thấy file không tồn tại rồi kết luận limits Kubernetes không hoạt động; máy có thể dùng hierarchy khác.",
+    "sources": [
+      "https://docs.kernel.org/admin-guide/cgroup-v2.html"
+    ],
+    "verifiedAt": "2026-12-22"
+  }
+]

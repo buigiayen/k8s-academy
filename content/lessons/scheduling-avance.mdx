@@ -1,0 +1,58 @@
+## Vấn đề thực tế
+
+Trong bài requests, bạn biết scheduler cần đủ tài nguyên để xếp Pod. Nhưng tài nguyên chưa phải điều kiện duy nhất: workload có thể cần một nhóm node nhất định, tránh cùng điểm lỗi hoặc được phép đi vào node dành riêng. Bài này bổ sung node affinity, taints/tolerations và topology spread để bạn giải thích một quyết định scheduling mà không gắn cứng Pod vào một máy cụ thể.
+
+Chúng ta dùng Deployment `notes-schedule` riêng trong [lab 10](/labs/lab-10). Đây là workload đào tạo stateless, không chia sẻ file JSON của `notes`. Lab áp dụng affinity khớp node Linux để quan sát quyết định xếp Pod. Trường hợp điều kiện không khớp được phân tích trên giấy; lab không yêu cầu sửa nhãn hoặc taint của node. Không dùng kết quả một node để tuyên bố đã chứng minh phân tán qua nhiều node hay nhiều vùng sẵn sàng.
+
+## Giải thích
+
+`nodeSelector` chọn node theo phép khớp nhãn đơn giản. Node affinity diễn đạt các điều kiện linh hoạt hơn và tách yêu cầu cứng khỏi ưu tiên mềm. `requiredDuringSchedulingIgnoredDuringExecution` phải được thỏa ở lúc scheduling; `preferredDuringSchedulingIgnoredDuringExecution` góp điểm ưu tiên. Từ “IgnoredDuringExecution” nhắc rằng việc đổi nhãn sau khi Pod đã chạy không tự làm cơ chế này đuổi Pod hiện có khỏi node.
+
+Mảnh cấu hình Pod spec dưới yêu cầu nhãn nhóm node đào tạo. Nó chỉ là minh họa; không tự gắn nhãn hoặc thay cấu hình node ngoài cluster riêng:
+
+```yaml
+affinity:
+  nodeAffinity:
+    requiredDuringSchedulingIgnoredDuringExecution:
+      nodeSelectorTerms:
+        - matchExpressions:
+            - key: academy.example/pool
+              operator: In
+              values:
+                - training
+```
+
+Trong cùng một `nodeSelectorTerm`, các biểu thức phải cùng thỏa; giữa nhiều term là lựa chọn thay thế. Nếu đồng thời dùng nodeSelector và nodeAffinity thì cả hai phải được đáp ứng. Đây là lý do “node có đúng một nhãn tôi cần” chưa đủ để khẳng định Pod sẽ được xếp: vẫn còn request, taint, volume topology và những điều kiện khác.
+
+Taint trên node diễn tả lực đẩy; toleration trên Pod cho phép vượt qua lực đẩy tương ứng. Có toleration không đồng nghĩa bị bắt buộc chạy ở node đó và cũng không bảo đảm được xếp nếu thiếu tài nguyên. Taint `NoSchedule` tác động quyết định mới, trong khi những effect khác có ngữ nghĩa riêng. Không xóa taint của node thật chỉ để một bài lab ngừng Pending.
+
+Topology spread kiểm soát độ lệch phân bố theo domain như hostname hoặc zone. Bạn phải chọn topologyKey, selector tập Pod so sánh, maxSkew và hành vi khi không thỏa. `DoNotSchedule` là ràng buộc cứng; `ScheduleAnyway` cho phép xếp và dùng độ lệch làm ưu tiên. Nếu cluster không có nhiều domain phù hợp, mục tiêu phân tán mong muốn có thể không thực hiện được dù biểu thức rất hợp lý trên giấy.
+
+## Thực hành
+
+Đọc thông tin node và workload trước khi áp tình huống lỗi:
+
+```shell
+kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy get nodes --show-labels
+kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab get deployment notes-schedule
+kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab get pods -o wide
+kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab get events --sort-by=.metadata.creationTimestamp
+```
+
+Theo lab, áp dụng manifest sandbox có affinity phù hợp rồi quan sát node được chọn. Với bài phân tích giả định, hãy dự đoán điều gì xảy ra nếu không còn node khớp và tìm loại reason cần kiểm tra trong `FailedScheduling`: nhãn, taint hay tài nguyên. Lab không có bước cố tình gây Pending hoặc khôi phục sau lỗi. Không dùng `spec.nodeName` như lối tắt để bỏ qua việc giải thích scheduler: gán trực tiếp làm thay đổi bài toán và có thể né các bước bạn đang học.
+
+Mở mô phỏng scheduling từ bài và thay CPU request bằng thanh trượt để quan sát Pod được xếp hoặc Pending. Mô phỏng chỉ có ngân sách CPU, không có thao tác sửa nhãn, taint hay điều kiện node. So sánh kết quả với bài phân tích giả định về affinity để hiểu rằng cùng trạng thái Pending có thể có nhiều nguyên nhân. Ghi rõ giả định trước khi so sánh với cluster thật; preemption và topology của volume nằm ngoài mô hình này.
+
+Với topology spread, đếm số domain thực tế từ nhãn node. Viết một dự đoán cho ba replica trên hai domain, sau đó giải thích nếu chỉ còn một domain đủ điều kiện. Bài tập tư duy giúp bạn thấy tính khả thi phụ thuộc hạ tầng. Nếu lab một node không thể chứng minh cân bằng đa node, ghi giới hạn ấy thay vì đổi nhãn hostname để tạo cảm giác có thêm máy.
+
+## Kết quả mong đợi
+
+Bạn phân biệt yêu cầu cứng với ưu tiên mềm, toleration với affinity và spread với replica count. Bạn quan sát được node phù hợp của workload lab, giải thích Pending do thiếu CPU trong mô phỏng và lập được hướng chẩn đoán cho tình huống affinity giả định. Bằng chứng cần tách rõ kết quả cluster, mô phỏng và phân tích trên giấy; không ghi nhận một sự cố đã được tái hiện nếu chỉ phân tích giả định.
+
+## Lỗi thường gặp
+
+Một toleration không thu hút Pod tới node chuyên dụng. Nhãn node do bạn tự gắn không tự chứng minh thuộc tính phần cứng hay mức tin cậy. Gộp nhiều ràng buộc cứng có thể làm giao của các tập node rỗng. Không tăng timeout khi thông báo đã chỉ rõ điều kiện bất khả thi. [node-affinity](/reference/node-affinity) và [topology-spread](/reference/topology-spread) giúp đọc đúng cấu trúc trước khi thử.
+
+## Nguồn đối chiếu
+
+[Gán Pod lên node](https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/), [taints và tolerations](https://kubernetes.io/docs/concepts/scheduling-eviction/taint-and-toleration/) và [topology spread](https://kubernetes.io/docs/concepts/scheduling-eviction/topology-spread-constraints/) mô tả các ngữ nghĩa cần đối chiếu.

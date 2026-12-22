@@ -1,0 +1,207 @@
+apiVersion: "v1"
+kind: "ServiceAccount"
+metadata:
+  name: "academy-traefik"
+  namespace: "academy-lab"
+  labels:
+    "academy.k8s.io/training": "true"
+---
+apiVersion: "rbac.authorization.k8s.io/v1"
+kind: "Role"
+metadata:
+  name: "academy-traefik"
+  namespace: "academy-lab"
+  labels:
+    "academy.k8s.io/training": "true"
+rules:
+  -
+    apiGroups:
+      - ""
+    resources:
+      - "services"
+      - "secrets"
+    verbs:
+      - "get"
+      - "list"
+      - "watch"
+  -
+    apiGroups:
+      - "discovery.k8s.io"
+    resources:
+      - "endpointslices"
+    verbs:
+      - "get"
+      - "list"
+      - "watch"
+  -
+    apiGroups:
+      - "networking.k8s.io"
+    resources:
+      - "ingresses"
+    verbs:
+      - "get"
+      - "list"
+      - "watch"
+  -
+    apiGroups:
+      - "networking.k8s.io"
+    resources:
+      - "ingresses/status"
+    verbs:
+      - "update"
+---
+apiVersion: "rbac.authorization.k8s.io/v1"
+kind: "RoleBinding"
+metadata:
+  name: "academy-traefik"
+  namespace: "academy-lab"
+  labels:
+    "academy.k8s.io/training": "true"
+roleRef:
+  kind: "Role"
+  apiGroup: "rbac.authorization.k8s.io"
+  name: "academy-traefik"
+subjects:
+  -
+    kind: "ServiceAccount"
+    name: "academy-traefik"
+    namespace: "academy-lab"
+---
+apiVersion: "rbac.authorization.k8s.io/v1"
+kind: "ClusterRole"
+metadata:
+  name: "academy-traefik"
+  labels:
+    "academy.k8s.io/training": "true"
+rules:
+  -
+    apiGroups:
+      - "networking.k8s.io"
+    resources:
+      - "ingressclasses"
+    verbs:
+      - "get"
+      - "list"
+      - "watch"
+  -
+    apiGroups:
+      - ""
+    resources:
+      - "nodes"
+    verbs:
+      - "get"
+      - "list"
+      - "watch"
+---
+apiVersion: "rbac.authorization.k8s.io/v1"
+kind: "ClusterRoleBinding"
+metadata:
+  name: "academy-traefik"
+  labels:
+    "academy.k8s.io/training": "true"
+roleRef:
+  kind: "ClusterRole"
+  apiGroup: "rbac.authorization.k8s.io"
+  name: "academy-traefik"
+subjects:
+  -
+    kind: "ServiceAccount"
+    name: "academy-traefik"
+    namespace: "academy-lab"
+---
+apiVersion: "networking.k8s.io/v1"
+kind: "IngressClass"
+metadata:
+  name: "academy-traefik"
+  labels:
+    "academy.k8s.io/training": "true"
+spec:
+  controller: "traefik.io/ingress-controller"
+---
+apiVersion: "apps/v1"
+kind: "Deployment"
+metadata:
+  name: "academy-traefik"
+  namespace: "academy-lab"
+  labels:
+    "academy.k8s.io/training": "true"
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: "academy-traefik"
+  template:
+    metadata:
+      labels:
+        app: "academy-traefik"
+        "academy.k8s.io/training": "true"
+    spec:
+      serviceAccountName: "academy-traefik"
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+      containers:
+        -
+          name: "traefik"
+          image: "traefik:v3.8.3@sha256:1b619d8d1a5b81c0669c88bb131d09e8fbf578f5105e6d4bc516121ef7db0a09"
+          args:
+            - "--entrypoints.web.address=:8000"
+            - "--entrypoints.ping.address=:9000"
+            - "--ping=true"
+            - "--ping.entrypoint=ping"
+            - "--providers.kubernetesingress=true"
+            - "--providers.kubernetesingress.namespaces=academy-lab"
+            - "--providers.kubernetesingress.ingressclass=academy-traefik"
+            - "--api.dashboard=false"
+            - "--global.checknewversion=false"
+            - "--global.sendanonymoususage=false"
+            - "--log.level=ERROR"
+          ports:
+            -
+              name: "web"
+              containerPort: 8000
+            -
+              name: "ping"
+              containerPort: 9000
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - "ALL"
+            readOnlyRootFilesystem: true
+          readinessProbe:
+            httpGet:
+              path: "/ping"
+              port: "ping"
+            initialDelaySeconds: 2
+            periodSeconds: 2
+          livenessProbe:
+            httpGet:
+              path: "/ping"
+              port: "ping"
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          resources:
+            requests:
+              cpu: "50m"
+              memory: "64Mi"
+            limits:
+              cpu: "300m"
+              memory: "192Mi"
+---
+apiVersion: "v1"
+kind: "Service"
+metadata:
+  name: "academy-traefik"
+  namespace: "academy-lab"
+  labels:
+    "academy.k8s.io/training": "true"
+spec:
+  selector:
+    app: "academy-traefik"
+  ports:
+    -
+      name: "web"
+      port: 80
+      targetPort: "web"
+  type: "ClusterIP"

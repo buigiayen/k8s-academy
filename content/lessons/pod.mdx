@@ -1,0 +1,45 @@
+## Vấn đề thực tế
+
+Image `notes-app:0.1.0` đã có trong node nhưng ứng dụng vẫn chưa xuất hiện trên trình duyệt. Một image chỉ là gói phần mềm, chưa phải yêu cầu chạy nó. Kubernetes dùng Pod làm đơn vị triển khai nhỏ nhất. Bài này giúp bạn đọc vòng đời Pod và tìm bằng chứng rằng chương trình thật sự đã khởi động, trước khi đưa thêm Deployment và Service vào bức tranh.
+
+Trong dự án, container `notes` lắng nghe cổng `8080`, có các đường dẫn `/healthz`, `/readyz` và API ghi chú. Bạn có thể kiểm tra HTTP qua port-forward mà chưa cần Service. Đây là công cụ học và chẩn đoán, không phải kiến trúc đưa ứng dụng lên internet. Cửa sổ đang giữ port-forward phải tiếp tục chạy trong lúc bạn thử HTTP ở cửa sổ khác.
+
+## Giải thích
+
+Một Pod chứa một hoặc nhiều container cùng được xếp lên một node. Các container trong Pod dùng chung ngữ cảnh mạng và có thể chia sẻ các volume được khai báo. Với bài nhập môn, Pod chỉ có một container ứng dụng để bạn không phải đoán container nào tạo log. Khi gặp Pod nhiều container sau này, tham số `-c` cho biết container cần quan sát.
+
+Pod phase là tóm tắt cấp cao như Pending, Running, Succeeded hoặc Failed. Cột STATUS mà kubectl hiển thị có thể chứa lý do chi tiết như `ImagePullBackOff` hay `CrashLoopBackOff`; đó không phải toàn bộ danh sách Pod phase. Running cũng chưa chứng minh ứng dụng phục vụ được request: tiến trình có thể chưa khởi tạo xong, nghe sai cổng hoặc trả lỗi nghiệp vụ. Từ bài probes, chúng ta sẽ tách trạng thái sống với khả năng nhận lưu lượng.
+
+Một Pod độc lập không có ReplicaSet để duy trì số lượng. Nếu bạn xóa nó, Kubernetes không tự suy ra rằng bạn vẫn muốn một Pod khác mang ứng dụng tương tự. Ngược lại, container bên trong một Pod có thể được kubelet khởi động lại theo restart policy. Phân biệt “container restart” với “Pod được thay thế” bằng restart count, UID và tên Pod sẽ tránh nhiều hiểu nhầm khi quan sát tự phục hồi.
+
+Trường `containerPort` mô tả cổng container; nó không tự làm chương trình lắng nghe cổng đó, không tự tạo Service và không công khai cổng host. Nếu ứng dụng thực tế nghe `8080`, cấu hình và lệnh kiểm tra phải cùng dùng cổng ấy. Với image cục bộ trong kind, kiểm tra tên và tag chính xác, đồng thời nạp image vào đúng cluster; các lỗi đường phân phối image thường xuất hiện trước log ứng dụng.
+
+## Thực hành
+
+Mở [lab 02](/labs/lab-02), triển khai Deployment theo hướng dẫn rồi quan sát các Pod do nó tạo ra. Lab dùng Deployment để duy trì Pod, không có bước tạo Pod độc lập. Ở bài này, tập trung đọc trạng thái Pod trước khi tìm hiểu controller trong bài kế tiếp. Sau khi tài nguyên đã được tạo, đọc danh sách để xác định tên thực tế:
+
+```shell
+kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab get pods -o wide
+kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab get events --sort-by=.metadata.creationTimestamp
+```
+
+Với Pod do Deployment `notes` của lab tạo ra, có thể xem log mà không gõ tên Pod sinh tự động:
+
+```shell
+kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab logs deployment/notes --tail=50
+kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab port-forward deployment/notes 8080:8080
+```
+
+Tại cửa sổ khác, mở `http://localhost:8080/healthz` và trang chủ. Nếu PowerShell có alias cho curl, dùng `curl.exe` hoặc trình duyệt để tránh nhầm cú pháp công cụ. Tạo một ghi chú giả, gọi `GET /api/notes` và đối chiếu nội dung trả về. Đừng diễn giải việc ghi được file lần đầu là đã có lưu trữ bền vững; đó là câu hỏi riêng của bài PVC.
+
+## Kết quả mong đợi
+
+Bạn chỉ ra được node chứa Pod, trạng thái container và restart count. Bạn đọc được log có giới hạn số dòng, truy cập đúng cổng và giải thích điều gì xảy ra khi dừng port-forward. Nếu chưa chạy được ứng dụng, ghi chính xác lý do từ Events hoặc container state thay cho việc đánh dấu lab thành công. Bằng chứng tốt là một chuỗi liên kết được: Pod tồn tại, container khởi động, HTTP trả lời.
+
+## Lỗi thường gặp
+
+`Pending` không đồng nghĩa image hỏng; kiểm tra Pod đã được gán node hay chưa. `CrashLoopBackOff` cần xem log lần trước bằng `--previous` nếu container đã restart. Không đặt tên Pod sinh tự động cố định trong tài liệu ghi chú của bạn; tên ấy có thể đổi khi rollout. Khi port-forward báo cổng bận, đóng phiên cũ hoặc chọn cổng host khác, chẳng hạn `8081:8080`; không cần đổi cổng lắng nghe bên trong ứng dụng.
+
+## Đọc tiếp
+
+[Pods](https://kubernetes.io/docs/concepts/workloads/pods/), [Pod lifecycle](https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/) và [logs](/reference/logs) là các nguồn đối chiếu.

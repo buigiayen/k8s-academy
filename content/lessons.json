@@ -1,0 +1,734 @@
+[
+  {
+    "id": "lesson-01",
+    "slug": "tong-quan",
+    "title": "Bắt đầu với dự án ghi chú",
+    "summary": "Từ ứng dụng nhỏ đến cách Kubernetes duy trì trạng thái mong muốn.",
+    "level": "basic",
+    "order": 1,
+    "duration": 25,
+    "prerequisites": [],
+    "objectives": [
+      "Phân biệt image, container và cluster",
+      "Mô tả đích đến và giới hạn dự án"
+    ],
+    "labId": "lab-01",
+    "animationIds": [],
+    "referenceIds": [
+      "get"
+    ],
+    "supportedKubernetesVersions": [
+      "1.36"
+    ],
+    "verifiedAt": "2026-12-22",
+    "sources": [
+      "https://kubernetes.io/docs/concepts/overview/",
+      "https://kubernetes.io/docs/concepts/overview/components/"
+    ],
+    "quiz": [
+      {
+        "question": "Kubernetes nhận điều gì để điều phối workload?",
+        "options": [
+          "Mô tả trạng thái mong muốn",
+          "Chỉ một ảnh chụp màn hình"
+        ],
+        "answer": 0,
+        "explanation": "Các thành phần cluster quan sát tài nguyên API và thực hiện hành động để tiến gần mong muốn."
+      },
+      {
+        "question": "Hai replica ghi file riêng có tự đồng bộ dữ liệu không?",
+        "options": [
+          "Có, vì cùng image",
+          "Không; cần thiết kế tầng dữ liệu"
+        ],
+        "answer": 1,
+        "explanation": "Nhân bản tiến trình không tạo cơ chế đồng bộ file hay phối hợp ghi."
+      },
+      {
+        "question": "Namespace có phải một cluster riêng không?",
+        "options": [
+          "Không; nhiều resource vẫn có phạm vi cluster",
+          "Có; mọi resource đều bị cô lập hoàn toàn"
+        ],
+        "answer": 0,
+        "explanation": "Namespace phân vùng tên của một số loại tài nguyên, không tạo control plane riêng."
+      }
+    ]
+  },
+  {
+    "id": "lesson-02",
+    "slug": "moi-truong",
+    "title": "Chuẩn bị Docker, kind và kubectl",
+    "summary": "Dựng môi trường có context riêng và ghi lại phiên bản để tái hiện lỗi.",
+    "level": "basic",
+    "order": 2,
+    "duration": 35,
+    "prerequisites": [
+      "lesson-01"
+    ],
+    "objectives": [
+      "Kiểm tra Docker daemon trước khi tạo cluster",
+      "Phân biệt kind, kubectl và context"
+    ],
+    "labId": "lab-01",
+    "animationIds": [],
+    "referenceIds": [
+      "systemctl",
+      "ss"
+    ],
+    "supportedKubernetesVersions": [
+      "1.36"
+    ],
+    "verifiedAt": "2026-12-22",
+    "sources": [
+      "https://kind.sigs.k8s.io/docs/user/quick-start/",
+      "https://kubernetes.io/docs/concepts/configuration/organize-cluster-access-kubeconfig/"
+    ],
+    "quiz": [
+      {
+        "question": "kubectl có tự tạo cluster đào tạo không?",
+        "options": [
+          "Có",
+          "Không; đây là máy khách API"
+        ],
+        "answer": 1,
+        "explanation": "kind tạo cluster trong bài; kubectl thao tác API cluster đã có."
+      },
+      {
+        "question": "Image ở Docker host đã chắc dùng được trong node kind chưa?",
+        "options": [
+          "Chưa; phải nạp đúng cluster hoặc có registry",
+          "Chắc chắn dùng được"
+        ],
+        "answer": 0,
+        "explanation": "Container runtime trong node cần truy cập được đúng image/tag."
+      },
+      {
+        "question": "docker version lỗi phần Server, nên kiểm tra gì trước?",
+        "options": [
+          "Deployment",
+          "Docker daemon"
+        ],
+        "answer": 1,
+        "explanation": "Docker cần hoạt động để kind chạy các node container."
+      }
+    ]
+  },
+  {
+    "id": "lesson-03",
+    "slug": "yaml-kubectl",
+    "title": "Đọc YAML và sử dụng kubectl",
+    "summary": "Đọc cấu trúc, phân biệt lỗi parser, schema và runtime.",
+    "level": "basic",
+    "order": 3,
+    "duration": 35,
+    "prerequisites": [
+      "lesson-02"
+    ],
+    "objectives": [
+      "Đọc map, list và quan hệ cha con",
+      "Chọn lệnh chẩn đoán theo câu hỏi"
+    ],
+    "labId": "lab-01",
+    "animationIds": [],
+    "referenceIds": [
+      "get",
+      "describe",
+      "logs",
+      "explain",
+      "replicas"
+    ],
+    "supportedKubernetesVersions": [
+      "1.36"
+    ],
+    "verifiedAt": "2026-12-22",
+    "sources": [
+      "https://kubernetes.io/docs/tasks/manage-kubernetes-objects/declarative-config/",
+      "https://kubernetes.io/docs/reference/kubectl/generated/kubectl_explain/"
+    ],
+    "quiz": [
+      {
+        "question": "YAML parse được đã chứng minh ứng dụng chạy chưa?",
+        "options": [
+          "Rồi",
+          "Chưa; còn schema và runtime"
+        ],
+        "answer": 1,
+        "explanation": "Parser không xác minh image tồn tại hay chương trình phục vụ đúng."
+      },
+      {
+        "question": "Tra kiểu deployment.spec.replicas bằng gì?",
+        "options": [
+          "kubectl explain",
+          "kubectl logs"
+        ],
+        "answer": 0,
+        "explanation": "explain trình bày schema API; logs đọc đầu ra container."
+      },
+      {
+        "question": "Vì sao env value của PORT dùng chuỗi \"8080\"?",
+        "options": [
+          "Để tự mở cổng internet",
+          "Vì env.value yêu cầu kiểu chuỗi"
+        ],
+        "answer": 1,
+        "explanation": "Kiểu dữ liệu của trường khác với tác động lên mạng của ứng dụng."
+      }
+    ]
+  },
+  {
+    "id": "lesson-04",
+    "slug": "kien-truc",
+    "title": "Kiến trúc cluster và reconciliation",
+    "summary": "Theo đường từ API tới container và tìm thành phần chịu trách nhiệm.",
+    "level": "basic",
+    "order": 4,
+    "duration": 35,
+    "prerequisites": [
+      "lesson-03"
+    ],
+    "objectives": [
+      "Phân biệt scheduler với kubelet",
+      "Giải thích desired state và trạng thái quan sát"
+    ],
+    "labId": "lab-01",
+    "animationIds": [
+      "reconciliation"
+    ],
+    "referenceIds": [
+      "get",
+      "describe"
+    ],
+    "supportedKubernetesVersions": [
+      "1.36"
+    ],
+    "verifiedAt": "2026-12-22",
+    "sources": [
+      "https://kubernetes.io/docs/concepts/overview/components/",
+      "https://kubernetes.io/docs/concepts/architecture/controller/",
+      "https://kubernetes.io/docs/concepts/scheduling-eviction/kube-scheduler/"
+    ],
+    "quiz": [
+      {
+        "question": "Ai chọn node cho Pod chưa được gán?",
+        "options": [
+          "Scheduler",
+          "Trình duyệt học viên"
+        ],
+        "answer": 0,
+        "explanation": "Scheduler xét điều kiện và tài nguyên để tìm node phù hợp."
+      },
+      {
+        "question": "Apply thành công có nghĩa HTTP đã sẵn sàng chưa?",
+        "options": [
+          "Có",
+          "Chưa"
+        ],
+        "answer": 1,
+        "explanation": "API chấp nhận tài nguyên trước khi các bước khởi động hoàn tất."
+      },
+      {
+        "question": "etcd lưu file ghi chú của ứng dụng phải không?",
+        "options": [
+          "Đúng",
+          "Không; etcd lưu trạng thái cluster"
+        ],
+        "answer": 1,
+        "explanation": "Dữ liệu nghiệp vụ trong volume có vòng đời và cơ chế bảo vệ riêng."
+      }
+    ]
+  },
+  {
+    "id": "lesson-05",
+    "slug": "pod",
+    "title": "Pod, log và kiểm tra ứng dụng",
+    "summary": "Đọc trạng thái container và chứng minh ứng dụng trả lời HTTP.",
+    "level": "basic",
+    "order": 5,
+    "duration": 40,
+    "prerequisites": [
+      "lesson-04"
+    ],
+    "objectives": [
+      "Phân biệt Pod phase với trạng thái container",
+      "Kiểm tra HTTP và đọc log có giới hạn"
+    ],
+    "labId": "lab-02",
+    "animationIds": [],
+    "referenceIds": [
+      "image",
+      "ports",
+      "logs",
+      "describe"
+    ],
+    "supportedKubernetesVersions": [
+      "1.36"
+    ],
+    "verifiedAt": "2026-12-22",
+    "sources": [
+      "https://kubernetes.io/docs/concepts/workloads/pods/",
+      "https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/"
+    ],
+    "quiz": [
+      {
+        "question": "containerPort có tự ép chương trình nghe cổng đó không?",
+        "options": [
+          "Có",
+          "Không"
+        ],
+        "answer": 1,
+        "explanation": "Ứng dụng phải tự lắng nghe; trường này mô tả cổng container."
+      },
+      {
+        "question": "Pod Running đã bảo đảm mọi chức năng đúng chưa?",
+        "options": [
+          "Chưa; cần kiểm tra ứng dụng",
+          "Đã bảo đảm"
+        ],
+        "answer": 0,
+        "explanation": "Running là trạng thái tổng quát, không phải kết quả kiểm thử nghiệp vụ."
+      },
+      {
+        "question": "Pod độc lập bị xóa có chắc được tạo lại không?",
+        "options": [
+          "Có",
+          "Không; cần controller duy trì mong muốn"
+        ],
+        "answer": 1,
+        "explanation": "ReplicaSet duy trì các Pod thuộc quyền quản lý, còn Pod độc lập không có bảo đảm ấy."
+      }
+    ]
+  },
+  {
+    "id": "lesson-06",
+    "slug": "deployment",
+    "title": "Deployment và ReplicaSet",
+    "summary": "Duy trì bản sao, chọn Pod bằng nhãn và quan sát sự thay thế.",
+    "level": "basic",
+    "order": 6,
+    "duration": 45,
+    "prerequisites": [
+      "lesson-05"
+    ],
+    "objectives": [
+      "Đọc selector và Pod template",
+      "Quan sát controller duy trì số lượng"
+    ],
+    "labId": "lab-02",
+    "animationIds": [
+      "reconciliation"
+    ],
+    "referenceIds": [
+      "replicas",
+      "selector",
+      "image"
+    ],
+    "supportedKubernetesVersions": [
+      "1.36"
+    ],
+    "verifiedAt": "2026-12-22",
+    "sources": [
+      "https://v1-36.docs.kubernetes.io/docs/concepts/workloads/controllers/deployment/",
+      "https://kubernetes.io/docs/concepts/workloads/controllers/replicaset/"
+    ],
+    "quiz": [
+      {
+        "question": "spec.replicas là gì?",
+        "options": [
+          "Số bản sao mong muốn",
+          "Số node"
+        ],
+        "answer": 0,
+        "explanation": "Số Ready có thể tạm khác mong muốn trong lúc tạo Pod."
+      },
+      {
+        "question": "Selector Deployment phải khớp nhãn nào?",
+        "options": [
+          "Chỉ nhãn gốc Deployment",
+          "Nhãn trong Pod template"
+        ],
+        "answer": 1,
+        "explanation": "Selector chọn Pod nên phải khớp spec.template.metadata.labels."
+      },
+      {
+        "question": "Pod thay thế có bảo đảm giữ nguyên IP không?",
+        "options": [
+          "Không",
+          "Có"
+        ],
+        "answer": 0,
+        "explanation": "Pod mới có danh tính mới; Service giúp tránh phụ thuộc IP Pod cố định."
+      }
+    ]
+  },
+  {
+    "id": "lesson-07",
+    "slug": "service-dns",
+    "title": "Service, cổng và DNS",
+    "summary": "Theo request đến backend và phân biệt ba lớp cổng.",
+    "level": "basic",
+    "order": 7,
+    "duration": 45,
+    "prerequisites": [
+      "lesson-06"
+    ],
+    "objectives": [
+      "Liên kết Service với Pod bằng nhãn",
+      "Chẩn đoán DNS, endpoint và cổng"
+    ],
+    "labId": "lab-03",
+    "animationIds": [
+      "service"
+    ],
+    "referenceIds": [
+      "selector",
+      "ports",
+      "readiness",
+      "ss"
+    ],
+    "supportedKubernetesVersions": [
+      "1.36"
+    ],
+    "verifiedAt": "2026-12-22",
+    "sources": [
+      "https://v1-36.docs.kubernetes.io/docs/concepts/services-networking/service/",
+      "https://kubernetes.io/docs/concepts/services-networking/dns-pod-service/"
+    ],
+    "quiz": [
+      {
+        "question": "Service port 80 và targetPort 8080 nghĩa là gì?",
+        "options": [
+          "Client gọi 80; backend nhận 8080",
+          "Chương trình tự đổi cổng nghe thành 80"
+        ],
+        "answer": 0,
+        "explanation": "Ánh xạ cổng không thay đổi cấu hình server bên trong container."
+      },
+      {
+        "question": "Cùng tên Deployment có tự liên kết Service không?",
+        "options": [
+          "Có",
+          "Không; selector và nhãn quyết định"
+        ],
+        "answer": 1,
+        "explanation": "Tên nhận dạng resource; selector chọn các Pod backend."
+      },
+      {
+        "question": "Port-forward localhost thành công đã chứng minh DNS nội bộ chưa?",
+        "options": [
+          "Chưa; cần thử từ client trong cluster",
+          "Rồi"
+        ],
+        "answer": 0,
+        "explanation": "Port-forward là đường chẩn đoán riêng, không kiểm tra đầy đủ DNS và dataplane Service."
+      }
+    ]
+  },
+  {
+    "id": "lesson-08",
+    "slug": "cau-hinh",
+    "title": "Tách cấu hình với ConfigMap và Secret",
+    "summary": "Đổi thông điệp không build lại image và tránh hiểu sai về Secret.",
+    "level": "basic",
+    "order": 8,
+    "duration": 40,
+    "prerequisites": [
+      "lesson-07"
+    ],
+    "objectives": [
+      "Cung cấp APP_MESSAGE qua ConfigMap",
+      "Phân biệt base64 với bảo vệ bí mật"
+    ],
+    "labId": "lab-04",
+    "animationIds": [],
+    "referenceIds": [
+      "envfrom",
+      "image"
+    ],
+    "supportedKubernetesVersions": [
+      "1.36"
+    ],
+    "verifiedAt": "2026-12-22",
+    "sources": [
+      "https://kubernetes.io/docs/concepts/configuration/configmap/",
+      "https://kubernetes.io/docs/concepts/configuration/secret/"
+    ],
+    "quiz": [
+      {
+        "question": "Sửa ConfigMap có tự thay env của tiến trình đang chạy không?",
+        "options": [
+          "Có",
+          "Không"
+        ],
+        "answer": 1,
+        "explanation": "Pod cần vòng khởi động mới để nhận môi trường mới."
+      },
+      {
+        "question": "Base64 trong Secret có phải bảo đảm mã hóa bảo mật không?",
+        "options": [
+          "Không",
+          "Có"
+        ],
+        "answer": 0,
+        "explanation": "Base64 là cách biểu diễn, không thay thế bảo vệ lưu trữ và quyền truy cập."
+      },
+      {
+        "question": "ConfigMap được envFrom tham chiếu nằm ở đâu?",
+        "options": [
+          "Bất kỳ namespace nào cùng tên",
+          "Cùng namespace với Pod"
+        ],
+        "answer": 1,
+        "explanation": "Nguồn cấu hình được tham chiếu trong namespace của Pod."
+      }
+    ]
+  },
+  {
+    "id": "lesson-09",
+    "slug": "tai-nguyen-probes",
+    "title": "Requests, limits và probes",
+    "summary": "Xếp chỗ tài nguyên, kiểm tra sẵn sàng và khởi động lại đúng nguyên nhân.",
+    "level": "advanced",
+    "order": 9,
+    "duration": 50,
+    "prerequisites": [
+      "lesson-08"
+    ],
+    "objectives": [
+      "Đọc đơn vị CPU và memory chính xác",
+      "Phân biệt readiness, liveness và startup"
+    ],
+    "labId": "lab-05",
+    "animationIds": [
+      "scheduling",
+      "service"
+    ],
+    "referenceIds": [
+      "requests",
+      "limits",
+      "readiness",
+      "liveness",
+      "cgroup"
+    ],
+    "supportedKubernetesVersions": [
+      "1.36"
+    ],
+    "verifiedAt": "2026-12-22",
+    "sources": [
+      "https://v1-36.docs.kubernetes.io/docs/concepts/configuration/manage-resources-containers/",
+      "https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/"
+    ],
+    "quiz": [
+      {
+        "question": "Readiness thất bại có tự restart container không?",
+        "options": [
+          "Không; ảnh hưởng trạng thái sẵn sàng",
+          "Có, ngay lần đầu"
+        ],
+        "answer": 0,
+        "explanation": "Liveness mới có thể dẫn đến restart khi thất bại đủ ngưỡng."
+      },
+      {
+        "question": "100m CPU tương đương bao nhiêu CPU?",
+        "options": [
+          "100 CPU",
+          "0,1 CPU"
+        ],
+        "answer": 1,
+        "explanation": "1000 millicpu tương đương một CPU."
+      },
+      {
+        "question": "Request không vừa node nhưng CPU hiện thấp thì sao?",
+        "options": [
+          "Pod vẫn có thể Pending",
+          "Scheduler bỏ qua request"
+        ],
+        "answer": 0,
+        "explanation": "Scheduling dựa trên request và các điều kiện, không chỉ tải tức thời."
+      }
+    ]
+  },
+  {
+    "id": "lesson-10",
+    "slug": "luu-tru",
+    "title": "Volume và PersistentVolumeClaim",
+    "summary": "Giữ ghi chú qua lần thay Pod và phân biệt độ bền với sao lưu.",
+    "level": "advanced",
+    "order": 10,
+    "duration": 50,
+    "prerequisites": [
+      "lesson-09"
+    ],
+    "objectives": [
+      "Nối DATA_DIR với mountPath và PVC",
+      "Xác minh dữ liệu bằng thử nghiệm thay Pod"
+    ],
+    "labId": "lab-06",
+    "animationIds": [],
+    "referenceIds": [
+      "volumemounts",
+      "storage"
+    ],
+    "supportedKubernetesVersions": [
+      "1.36"
+    ],
+    "verifiedAt": "2026-12-22",
+    "sources": [
+      "https://v1-36.docs.kubernetes.io/docs/concepts/storage/persistent-volumes/",
+      "https://kubernetes.io/docs/concepts/storage/volumes/"
+    ],
+    "quiz": [
+      {
+        "question": "emptyDir còn sau khi Pod bị xóa không?",
+        "options": [
+          "Có",
+          "Không"
+        ],
+        "answer": 1,
+        "explanation": "emptyDir gắn với vòng đời Pod dù có thể sống qua restart container."
+      },
+      {
+        "question": "ReadWriteOnce luôn chỉ cho đúng một Pod mount phải không?",
+        "options": [
+          "Không; giới hạn ghi theo node",
+          "Đúng"
+        ],
+        "answer": 0,
+        "explanation": "Access mode này không thay thế cơ chế khóa ghi của ứng dụng."
+      },
+      {
+        "question": "Giữ dữ liệu sau thay Pod chứng minh phục hồi khi mất cluster chưa?",
+        "options": [
+          "Rồi",
+          "Chưa"
+        ],
+        "answer": 1,
+        "explanation": "Hai thử nghiệm có phạm vi khác nhau; cần chiến lược sao lưu riêng."
+      }
+    ]
+  },
+  {
+    "id": "lesson-11",
+    "slug": "rollout-debug",
+    "title": "Rolling update, rollback và chẩn đoán",
+    "summary": "Đổi cấu hình có kiểm soát, đọc bằng chứng và khôi phục ứng dụng.",
+    "level": "advanced",
+    "order": 11,
+    "duration": 50,
+    "prerequisites": [
+      "lesson-10"
+    ],
+    "objectives": [
+      "Theo dõi rollout và ngân sách cập nhật",
+      "Phân biệt rollback template với hoàn tác dữ liệu"
+    ],
+    "labId": "lab-05",
+    "animationIds": [
+      "rollout"
+    ],
+    "referenceIds": [
+      "readiness",
+      "liveness",
+      "describe",
+      "logs",
+      "journalctl"
+    ],
+    "supportedKubernetesVersions": [
+      "1.36"
+    ],
+    "verifiedAt": "2026-12-22",
+    "sources": [
+      "https://v1-36.docs.kubernetes.io/docs/concepts/workloads/controllers/deployment/",
+      "https://kubernetes.io/docs/tasks/debug/debug-application/"
+    ],
+    "quiz": [
+      {
+        "question": "rollout status hết timeout có tự rollback không?",
+        "options": [
+          "Không",
+          "Có"
+        ],
+        "answer": 0,
+        "explanation": "Đây là kết quả chờ của client; cần phân tích và chọn cách khôi phục."
+      },
+      {
+        "question": "Scale replicas có giống thay Pod template không?",
+        "options": [
+          "Giống nhau",
+          "Không"
+        ],
+        "answer": 1,
+        "explanation": "Thay template kích hoạt rollout revision; scale điều chỉnh số lượng."
+      },
+      {
+        "question": "Rollback Deployment có hoàn tác mọi dữ liệu không?",
+        "options": [
+          "Có",
+          "Không"
+        ],
+        "answer": 1,
+        "explanation": "Rollback khôi phục template từ lịch sử, không đảo ngược dữ liệu nghiệp vụ."
+      }
+    ]
+  },
+  {
+    "id": "lesson-12",
+    "slug": "bao-mat",
+    "title": "Namespace, RBAC và chính sách mạng",
+    "summary": "Phân biệt danh tính, quyền API và giới hạn chính sách mạng.",
+    "level": "advanced",
+    "order": 12,
+    "duration": 50,
+    "prerequisites": [
+      "lesson-11"
+    ],
+    "objectives": [
+      "Phân biệt danh tính workload, quyền API và traffic",
+      "Kiểm tra quyền mà không cấp quản trị rộng"
+    ],
+    "labId": "lab-06",
+    "animationIds": [],
+    "referenceIds": [
+      "serviceaccount",
+      "systemctl"
+    ],
+    "supportedKubernetesVersions": [
+      "1.36"
+    ],
+    "verifiedAt": "2026-12-22",
+    "sources": [
+      "https://kubernetes.io/docs/reference/access-authn-authz/rbac/",
+      "https://kubernetes.io/docs/concepts/security/service-accounts/",
+      "https://kubernetes.io/docs/concepts/services-networking/network-policies/"
+    ],
+    "quiz": [
+      {
+        "question": "Ứng dụng chỉ đọc ghi file có cần quyền sửa Deployment không?",
+        "options": [
+          "Có để được chạy",
+          "Không"
+        ],
+        "answer": 1,
+        "explanation": "Tiến trình ứng dụng không cần quyền quản trị API để được controller chạy."
+      },
+      {
+        "question": "NetworkPolicy tồn tại chứng minh traffic bị chặn chưa?",
+        "options": [
+          "Chưa; cần plugin mạng thực thi",
+          "Chắc chắn rồi"
+        ],
+        "answer": 0,
+        "explanation": "Resource chính sách và khả năng thực thi của plugin cần kiểm tra riêng."
+      },
+      {
+        "question": "auth can-i không có --as kiểm tra ai?",
+        "options": [
+          "Chủ thể hiện tại của kubectl",
+          "Luôn là ServiceAccount ứng dụng"
+        ],
+        "answer": 0,
+        "explanation": "Kiểm tra danh tính khác cần tham số và quyền impersonation phù hợp."
+      }
+    ]
+  }
+]

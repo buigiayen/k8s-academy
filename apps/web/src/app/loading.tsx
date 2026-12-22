@@ -1,0 +1,1 @@
+export default function Loading(){return <div className="page-shell loading-state" role="status"><span className="eyebrow">K8S ACADEMY</span><h1>Đang chuẩn bị nội dung…</h1><p>Vui lòng chờ trong giây lát.</p><div className="loading-placeholder"/></div>;}

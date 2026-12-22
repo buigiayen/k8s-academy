@@ -1,0 +1,248 @@
+[
+  {
+    "id": "lab-01",
+    "title": "Chuẩn bị cluster đào tạo",
+    "summary": "Tách cluster đào tạo khỏi mọi môi trường thật.",
+    "lessonIds": [
+      "lesson-01",
+      "lesson-02",
+      "lesson-03",
+      "lesson-04"
+    ],
+    "version": "Kubernetes 1.36.4 · kind 0.33.0",
+    "prerequisites": [
+      "Docker engine Linux, kind0.33.0, kubectl1.36.x; PowerShell hoặc WSL2.",
+      "Tạo thư mục .tools và chỉ dùng cluster đào tạo riêng."
+    ],
+    "steps": [
+      {
+        "title": "Kiểm tra công cụ",
+        "explanation": "Docker phải có phần Server; dùng Linux containers. Nếu kind nằm tại .tools/kind.exe, thay kind bằng đường dẫn đó.",
+        "command": "docker version\nkind version\nkubectl version --client",
+        "expected": "Docker engine hoạt động; kind v0.33.0, kubectl v1.36.x."
+      },
+      {
+        "title": "Tạo cluster riêng",
+        "explanation": "Tạo .tools trước nếu chưa tồn tại. Không dùng kubeconfig cá nhân hoặc cluster công ty.",
+        "command": "kind create cluster --name k8s-academy --config labs/kind.yaml --image kindest/node:v1.36.4@sha256:099e049362a1526b2db71494e1947aae99bd16290d7c895f2b7ea312e3cbfaed --kubeconfig .tools/kubeconfig",
+        "expected": "Cluster có tên k8s-academy, kubeconfig riêng không commit."
+      },
+      {
+        "title": "Quan sát và tạo namespace",
+        "explanation": "Chỉ áp dụng manifest academy-lab; không sửa namespace default.",
+        "command": "kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy get nodes\nkubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy apply -f labs/lab-01/namespace.yaml",
+        "expected": "Node Ready; namespace academy-lab created/unchanged."
+      }
+    ],
+    "cleanup": "Giữ tài nguyên cho lab tiếp theo. Sau toàn bộ khóa, chỉ dọn namespace academy-lab/cluster k8s-academy theo labs/README.md và sau xác nhận; xóa PVC sẽ mất dữ liệu.",
+    "troubleshooting": [
+      "Docker/context lỗi: kiểm tra daemon và đúng .tools/kubeconfig; không thử trên context khác.",
+      "ErrImageNeverPull: build/nạp image vào cluster đúng tên. Pending: đọc describe pod/PVC và events.",
+      "Lỗi ghi /data: kiểm tra UID1000/fsGroup và mount; không chạy container privileged để né lỗi."
+    ]
+  },
+  {
+    "id": "lab-02",
+    "title": "Deployment và ứng dụng Notes",
+    "summary": "Build image cục bộ, quan sát Deployment giữ hai replica.",
+    "lessonIds": [
+      "lesson-05",
+      "lesson-06"
+    ],
+    "version": "Kubernetes 1.36.4 · kind 0.33.0",
+    "prerequisites": [
+      "Hoàn thành lab01 và dùng đúng kubeconfig .tools/kubeconfig/context kind-k8s-academy.",
+      "Chạy lệnh từ repository root, dùng dữ liệu giả."
+    ],
+    "steps": [
+      {
+        "title": "Build và nạp image",
+        "explanation": "Image local không push registry. Chạy từ repository root.",
+        "command": "docker build -t notes-app:0.1.0 examples/notes-app\nkind load docker-image notes-app:0.1.0 --name k8s-academy",
+        "expected": "Image build hoàn tất và nạp vào cluster."
+      },
+      {
+        "title": "Triển khai",
+        "explanation": "Hai replica dùng emptyDir riêng, chưa lưu dữ liệu bền vững.",
+        "command": "kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab apply -f labs/lab-02/deployment.yaml\nkubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab rollout status deployment/notes --timeout=120s",
+        "expected": "Deployment successfully rolled out."
+      },
+      {
+        "title": "Quan sát trạng thái và nhãn",
+        "explanation": "ReplicaSet tìm Pod qua nhãn app=notes. Đọc events nếu Pod không Running.",
+        "command": "kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab get pods -l app=notes --show-labels\nkubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab describe deployment notes",
+        "expected": "Hai Pod Running, nhãn khớp selector."
+      }
+    ],
+    "cleanup": "Giữ tài nguyên cho lab tiếp theo. Sau toàn bộ khóa, chỉ dọn namespace academy-lab/cluster k8s-academy theo labs/README.md và sau xác nhận; xóa PVC sẽ mất dữ liệu.",
+    "troubleshooting": [
+      "Docker/context lỗi: kiểm tra daemon và đúng .tools/kubeconfig; không thử trên context khác.",
+      "ErrImageNeverPull: build/nạp image vào cluster đúng tên. Pending: đọc describe pod/PVC và events.",
+      "Lỗi ghi /data: kiểm tra UID1000/fsGroup và mount; không chạy container privileged để né lỗi."
+    ]
+  },
+  {
+    "id": "lab-03",
+    "title": "Service và DNS",
+    "summary": "Truy cập ứng dụng qua tên Service thay vì Pod IP.",
+    "lessonIds": [
+      "lesson-07"
+    ],
+    "version": "Kubernetes 1.36.4 · kind 0.33.0",
+    "prerequisites": [
+      "Hoàn thành lab02 và dùng đúng kubeconfig .tools/kubeconfig/context kind-k8s-academy.",
+      "Chạy lệnh từ repository root, dùng dữ liệu giả."
+    ],
+    "steps": [
+      {
+        "title": "Tạo Service",
+        "explanation": "Service port80 chuyển đến container port http8080. Không mở cổng ra Internet.",
+        "command": "kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab apply -f labs/lab-03/service.yaml\nkubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab get endpointslices -l kubernetes.io/service-name=notes",
+        "expected": "EndpointSlice có endpoint phù hợp selector."
+      },
+      {
+        "title": "Kiểm tra DNS và HTTP",
+        "explanation": "Dùng Node trong container, không cần cài curl.",
+        "command": "kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab exec deployment/notes -- node -e \"fetch('http://notes/healthz').then(async r=>{console.log(r.status,await r.text());process.exit(r.ok?0:1)})\"",
+        "expected": "HTTP200 và status ok qua Service."
+      },
+      {
+        "title": "Mở ứng dụng tại máy",
+        "explanation": "Lệnh giữ foreground; Ctrl+C dừng tunnel. Mỗi replica có emptyDir riêng nên ghi chú chưa chia sẻ.",
+        "command": "kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab port-forward service/notes 8080:80",
+        "expected": "Mở http://127.0.0.1:8080 để thấy Notes."
+      }
+    ],
+    "cleanup": "Giữ tài nguyên cho lab tiếp theo. Sau toàn bộ khóa, chỉ dọn namespace academy-lab/cluster k8s-academy theo labs/README.md và sau xác nhận; xóa PVC sẽ mất dữ liệu.",
+    "troubleshooting": [
+      "Docker/context lỗi: kiểm tra daemon và đúng .tools/kubeconfig; không thử trên context khác.",
+      "ErrImageNeverPull: build/nạp image vào cluster đúng tên. Pending: đọc describe pod/PVC và events.",
+      "Lỗi ghi /data: kiểm tra UID1000/fsGroup và mount; không chạy container privileged để né lỗi."
+    ]
+  },
+  {
+    "id": "lab-04",
+    "title": "ConfigMap và Secret",
+    "summary": "Đưa cấu hình vào Pod và tránh ghi thông tin thật trong ví dụ.",
+    "lessonIds": [
+      "lesson-08"
+    ],
+    "version": "Kubernetes 1.36.4 · kind 0.33.0",
+    "prerequisites": [
+      "Hoàn thành lab03 và dùng đúng kubeconfig .tools/kubeconfig/context kind-k8s-academy.",
+      "Chạy lệnh từ repository root, dùng dữ liệu giả."
+    ],
+    "steps": [
+      {
+        "title": "Tạo cấu hình giả",
+        "explanation": "Secret chỉ chứa dummy-training-only; base64 không phải mã hóa. Không dump Secret ra log.",
+        "command": "kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab apply -f labs/lab-04/config.yaml",
+        "expected": "ConfigMap notes-config và Secret notes-demo được tạo."
+      },
+      {
+        "title": "Gắn cấu hình",
+        "explanation": "Patch Pod template kích hoạt rollout. Env trong Pod cũ không tự đổi khi ConfigMap đổi.",
+        "command": "kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab patch deployment notes --patch-file labs/lab-04/patch.yaml\nkubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab rollout status deployment/notes --timeout=120s",
+        "expected": "Pod mới chạy với APP_MESSAGE; không in DEMO_TOKEN."
+      },
+      {
+        "title": "Kiểm chứng",
+        "explanation": "Đọc API info thay vì dump toàn bộ biến môi trường.",
+        "command": "kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab exec deployment/notes -- node -e \"fetch('http://127.0.0.1:8080/api/info').then(r=>r.json()).then(console.log)\"",
+        "expected": "Thông điệp Xin chao tu ConfigMap."
+      }
+    ],
+    "cleanup": "Giữ tài nguyên cho lab tiếp theo. Sau toàn bộ khóa, chỉ dọn namespace academy-lab/cluster k8s-academy theo labs/README.md và sau xác nhận; xóa PVC sẽ mất dữ liệu.",
+    "troubleshooting": [
+      "Docker/context lỗi: kiểm tra daemon và đúng .tools/kubeconfig; không thử trên context khác.",
+      "ErrImageNeverPull: build/nạp image vào cluster đúng tên. Pending: đọc describe pod/PVC và events.",
+      "Lỗi ghi /data: kiểm tra UID1000/fsGroup và mount; không chạy container privileged để né lỗi."
+    ]
+  },
+  {
+    "id": "lab-05",
+    "title": "Probes và rollout",
+    "summary": "Khai báo tài nguyên, phân biệt readiness/liveness và thử rollback.",
+    "lessonIds": [
+      "lesson-09",
+      "lesson-11"
+    ],
+    "version": "Kubernetes 1.36.4 · kind 0.33.0",
+    "prerequisites": [
+      "Hoàn thành lab04 và dùng đúng kubeconfig .tools/kubeconfig/context kind-k8s-academy.",
+      "Chạy lệnh từ repository root, dùng dữ liệu giả."
+    ],
+    "steps": [
+      {
+        "title": "Thêm probes",
+        "explanation": "Readiness quyết định nhận traffic, liveness có thể khởi động lại container. CPU request không phải CPU limit.",
+        "command": "kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab patch deployment notes --patch-file labs/lab-05/probes-patch.yaml\nkubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab rollout status deployment/notes --timeout=120s",
+        "expected": "Hai Pod Ready, requests50m/32Mi và limits250m/128Mi."
+      },
+      {
+        "title": "Tạo revision mới",
+        "explanation": "Đổi APP_MESSAGE trên template để quan sát thay Pod có kiểm soát.",
+        "command": "kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab set env deployment/notes APP_MESSAGE=Rollout-demo\nkubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab rollout status deployment/notes --timeout=120s\nkubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab rollout history deployment/notes",
+        "expected": "Revision mới chạy và revision cũ còn trong history."
+      },
+      {
+        "title": "Rollback",
+        "explanation": "Quay lại revision trước có probes + ConfigMap. Không xóa Pod/PVC để sửa lỗi.",
+        "command": "kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab rollout undo deployment/notes\nkubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab rollout status deployment/notes --timeout=120s\nkubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab get events --sort-by=.lastTimestamp",
+        "expected": "Rollback hoàn tất; Pod Ready."
+      }
+    ],
+    "cleanup": "Giữ tài nguyên cho lab tiếp theo. Sau toàn bộ khóa, chỉ dọn namespace academy-lab/cluster k8s-academy theo labs/README.md và sau xác nhận; xóa PVC sẽ mất dữ liệu.",
+    "troubleshooting": [
+      "Docker/context lỗi: kiểm tra daemon và đúng .tools/kubeconfig; không thử trên context khác.",
+      "ErrImageNeverPull: build/nạp image vào cluster đúng tên. Pending: đọc describe pod/PVC và events.",
+      "Lỗi ghi /data: kiểm tra UID1000/fsGroup và mount; không chạy container privileged để né lỗi."
+    ]
+  },
+  {
+    "id": "lab-06",
+    "title": "PVC và quyền tối thiểu",
+    "summary": "Duy trì dữ liệu khi thay Pod, kiểm tra RBAC cho phép và từ chối.",
+    "lessonIds": [
+      "lesson-10",
+      "lesson-12"
+    ],
+    "version": "Kubernetes 1.36.4 · kind 0.33.0",
+    "prerequisites": [
+      "Hoàn thành lab05 và dùng đúng kubeconfig .tools/kubeconfig/context kind-k8s-academy.",
+      "Chạy lệnh từ repository root, dùng dữ liệu giả."
+    ],
+    "steps": [
+      {
+        "title": "Gắn PVC và quyền đọc",
+        "explanation": "Chuyển một replica/Recreate để file JSON không bị nhiều Pod ghi đồng thời. Không tự migrate emptyDir. Cần default StorageClass kind.",
+        "command": "kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab apply -f labs/lab-06/storage.yaml\nkubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab patch deployment notes --patch-file labs/lab-06/storage-patch.yaml\nkubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab rollout status deployment/notes --timeout=180s",
+        "expected": "Một Pod Ready; PVC notes-data Bound; service account notes-reader."
+      },
+      {
+        "title": "Ghi dữ liệu giả",
+        "explanation": "Chỉ ghi dữ liệu huấn luyện. Đây không phải database production.",
+        "command": "kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab exec deployment/notes -- node -e \"fetch('http://127.0.0.1:8080/api/notes',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:'academy-persistence-check'})}).then(r=>r.json()).then(console.log)\"",
+        "expected": "Note có id, text, createdAt."
+      },
+      {
+        "title": "Thay Pod và đọc lại",
+        "explanation": "Rollout restart thay Pod, giữ nguyên PVC. Recreate chủ ý có gián đoạn.",
+        "command": "kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab rollout restart deployment/notes\nkubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab rollout status deployment/notes --timeout=180s\nkubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab exec deployment/notes -- node -e \"fetch('http://127.0.0.1:8080/api/notes').then(r=>r.json()).then(console.log)\"",
+        "expected": "Ghi chú academy-persistence-check vẫn tồn tại."
+      },
+      {
+        "title": "Kiểm tra RBAC",
+        "explanation": "Impersonation trong cluster đào tạo. Role chỉ cấp get/list Pod; token không tự mount vào app.",
+        "command": "kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab auth can-i list pods --as=system:serviceaccount:academy-lab:notes-reader\nkubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab auth can-i delete pods --as=system:serviceaccount:academy-lab:notes-reader",
+        "expected": "list=yes; delete=no. Lệnh no trả exit1 là đúng dự kiến."
+      }
+    ],
+    "cleanup": "Giữ tài nguyên cho lab tiếp theo. Sau toàn bộ khóa, chỉ dọn namespace academy-lab/cluster k8s-academy theo labs/README.md và sau xác nhận; xóa PVC sẽ mất dữ liệu.",
+    "troubleshooting": [
+      "Docker/context lỗi: kiểm tra daemon và đúng .tools/kubeconfig; không thử trên context khác.",
+      "ErrImageNeverPull: build/nạp image vào cluster đúng tên. Pending: đọc describe pod/PVC và events.",
+      "Lỗi ghi /data: kiểm tra UID1000/fsGroup và mount; không chạy container privileged để né lỗi."
+    ]
+  }
+]

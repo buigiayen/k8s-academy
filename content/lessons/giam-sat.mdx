@@ -1,0 +1,46 @@
+## Vấn đề thực tế
+
+Người dùng nói “ghi chú tải chậm”. Bạn có một cluster với nhiều trạng thái, log và số đo nhưng chưa biết nên nhìn đâu. Quan sát hệ thống có ích khi nối được triệu chứng với bằng chứng và câu hỏi cụ thể. Bài này xây một quy trình ngắn dùng logs, Events và metrics để phân biệt lỗi ứng dụng, thiếu tài nguyên, rollout chưa xong và đường mạng sai.
+
+Mục tiêu không phải cài thật nhiều dashboard. [Lab 12](/labs/lab-12) chủ yếu quan sát các workload đào tạo đã có; không đòi thay đổi cấu hình ứng dụng hay cài một hệ thống thu thập dữ liệu lớn. Nếu Metrics API chưa sẵn sàng, bạn vẫn có thể kiểm tra trạng thái và log, nhưng phần kết luận về số đo CPU/memory phải để là chưa thực hiện.
+
+## Giải thích
+
+Logs là chuỗi sự kiện do chương trình hoặc thành phần hệ thống ghi ra. Events của Kubernetes cung cấp thông tin như không schedule được, không kéo được image hoặc probe thất bại; chúng không phải nhật ký kiểm toán đầy đủ có thời gian lưu vô hạn. Metrics là các đại lượng được lấy mẫu theo thời gian. Mỗi loại trả lời câu hỏi khác nhau và có giới hạn về phạm vi, thời điểm, độ trễ và lưu giữ.
+
+Trước khi đọc dữ liệu, xác nhận context, namespace, workload và khoảng thời gian của triệu chứng. Một log từ Pod khỏe cũ không giải thích lỗi của Pod mới. Một phép đo CPU sau khi tải đã dừng không chứng minh tại thời điểm lỗi CPU cũng thấp. Nếu có nhiều replica, cần biết lệnh logs đang chọn một Pod hay tất cả Pod phù hợp; đừng suy diễn phạm vi rộng hơn điều lệnh thực hiện.
+
+Ứng dụng ghi chú có `/healthz`, `/readyz` và API nghiệp vụ. Endpoint health báo 200 chỉ xác nhận logic được lập trình trong endpoint ấy. Nó không tự chứng minh mọi lần đọc ghi file thành công, không kiểm tra giao diện từ máy người dùng và không đo độ trễ đầu cuối. Kết hợp một phép gọi health với một thao tác nghiệp vụ dữ liệu giả sẽ tạo bằng chứng tốt hơn chỉ chụp ảnh cột Running.
+
+`kubectl top` dựa trên Metrics API và số đo gần hiện tại; nó không phải kho dữ liệu lịch sử hay công cụ phân tích toàn bộ hiệu năng. Thiếu Metrics Server không có nghĩa HPA đang nhìn thấy CPU bằng không. Tương tự, restart count tăng cần đọc termination reason và log trước đó; CPU cao đơn lẻ không đủ để kết luận phải tăng replica nếu ứng dụng đang bị một nút thắt khác.
+
+Một báo cáo sự cố nhỏ nên có triệu chứng, thời điểm, phạm vi ảnh hưởng, thay đổi gần nhất, giả thuyết, bằng chứng, hành động và kết quả. Chỉ đổi một nguyên nhân có căn cứ rồi đo lại. Dữ liệu báo lỗi cần giảm thiểu: không lấy token, kubeconfig, nội dung Secret hoặc ghi chú thật của học viên làm mẫu. Các lệnh dưới cố ý giới hạn log để hỗ trợ cách làm đó.
+
+## Thực hành
+
+Bắt đầu bằng quan sát tổng quan và một lát cắt thời gian:
+
+```shell
+kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab get deployments,pods,services
+kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab get events --sort-by=.metadata.creationTimestamp
+kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab logs deployment/notes --since=10m --tail=100
+kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab top pods
+```
+
+Ghi chú nếu lệnh top không có backend; không sửa metrics hoặc workload để làm mất thông báo lỗi. Chọn một Pod thật từ danh sách, xem describe và xác định readiness, restart count, node và resource requests/limits. Nếu có container vừa restart và còn dữ liệu lần trước, dùng biến thể `logs --previous` theo lab. Đừng chạy lệnh với một tên Pod mẫu không tồn tại rồi diễn giải lỗi NotFound là ứng dụng mất log.
+
+Đối chiếu thông tin HTTP với trạng thái hạ tầng. Nếu port-forward từ bài trước đã dừng, tạo lại theo hướng dẫn và kiểm tra `/readyz`, sau đó đọc một ghi chú giả. Nếu HTTP thành công nhưng người dùng vẫn báo chậm, bạn cần phép đo thời gian lặp lại có kiểm soát; một lần thành công không bác bỏ triệu chứng. Bài không đặt một ngưỡng độ trễ sản xuất giả khi chưa có yêu cầu hiệu năng.
+
+Tự thực hiện bài tập trên giấy: Pod Pending do affinity, Pod Running nhưng readiness lỗi, và API trả lỗi ghi file trong khi readiness vẫn 200. Chọn bằng chứng đầu tiên cho từng trường hợp. So sánh cách tiếp cận với bài rollout-debug. Đây là cách biến lệnh tra cứu thành quy trình: câu hỏi dẫn đến lệnh, kết quả làm thay đổi giả thuyết, rồi mới quyết định hành động.
+
+## Kết quả mong đợi
+
+Bạn viết được một ghi chép sự cố ngắn, không chứa dữ liệu nhạy cảm và có bằng chứng phân biệt ít nhất hai giả thuyết. Bạn biết giới hạn của top, logs và Events, đồng thời đánh dấu metric thiếu là thiếu quan sát. Lab hoàn thành không đòi biểu đồ nhiều màu; nó đòi câu trả lời có thể kiểm tra lại từ trạng thái thật trong môi trường đào tạo.
+
+## Lỗi thường gặp
+
+Không khởi động lại trước khi thu thập bằng chứng cần thiết. Không nhầm số replica mong muốn với số phục vụ được. Không dùng log toàn cluster khi chỉ cần một workload. Không khẳng định không có lỗi chỉ vì log ứng dụng yên lặng; request có thể chưa đến container. Nếu cần tra lớp Linux, [journalctl](/reference/journalctl) và [ss](/reference/ss) bổ sung dữ liệu nhưng chỉ áp dụng đúng môi trường và namespace mạng.
+
+## Nguồn đối chiếu
+
+[Logging architecture](https://kubernetes.io/docs/concepts/cluster-administration/logging/), [resource metrics pipeline](https://kubernetes.io/docs/tasks/debug/debug-cluster/resource-metrics-pipeline/) và [debug ứng dụng](https://kubernetes.io/docs/tasks/debug/debug-application/) là nguồn để mở rộng quy trình.

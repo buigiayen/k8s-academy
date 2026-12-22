@@ -1,0 +1,39 @@
+## Vấn đề thực tế
+
+Bạn vừa viết một ứng dụng ghi chú. Khi chạy trên máy cá nhân, chỉ cần khởi động tiến trình rồi mở trình duyệt. Nhưng khi tiến trình dừng vào ban đêm, ai khởi động lại? Khi có bản mới, làm sao thay thế mà không tự tay đăng nhập vào từng máy? Khi dữ liệu biến mất sau lần chạy lại, phải sửa phần mềm hay hạ tầng? Khóa học dùng chính những câu hỏi này để dẫn dắt từng bài, thay vì bắt đầu bằng danh sách thuật ngữ cần học thuộc.
+
+Sản phẩm xuyên suốt là ứng dụng `notes-app:0.1.0`, phục vụ HTTP trên cổng `8080`. Trang chủ cho phép thao tác ghi chú; API có `GET /api/notes` và `POST /api/notes`. Dữ liệu ghi vào `notes.json` trong thư mục được cấu hình qua `DATA_DIR`. Ban đầu chúng ta quan sát cách chạy; đến bài lưu trữ mới chứng minh dữ liệu sống qua việc thay Pod. Chỉ nhập ghi chú giả, chẳng hạn “học Service”, để dễ nhận biết kết quả kiểm tra.
+
+## Giải thích
+
+Container đóng gói chương trình với các thành phần cần thiết để chạy. Image là bản đóng gói; container là lần thực thi từ image đó. Kubernetes nhận mô tả trạng thái mong muốn và phối hợp những thành phần trong cluster để tiến gần trạng thái ấy. Bạn vẫn chịu trách nhiệm viết ứng dụng đúng, chọn cấu hình thích hợp và hiểu giới hạn của môi trường. Tạo nhiều bản sao không tự động làm cho dữ liệu cục bộ của chúng đồng bộ.
+
+Hãy hình dung một Deployment yêu cầu hai bản sao. Trường `spec.replicas` là mong muốn, còn số Pod Ready là quan sát hiện tại. Trong khoảng tải image hoặc khởi động chương trình, hai con số có thể khác nhau. Đây không nhất thiết là lỗi: hệ thống cần thời gian để thực hiện công việc. Các bài sau chỉ ra khi nào nên tiếp tục chờ, khi nào phải đọc Events và khi nào phải sửa manifest.
+
+Ba lớp câu hỏi giúp bạn học có trật tự. Ứng dụng có chạy đúng không? Kubernetes có tạo và kết nối đúng tài nguyên không? Máy chạy cluster có đủ tài nguyên và dịch vụ nền không? Ví dụ, HTTP trả lỗi khác với Service không có endpoint, và cả hai khác với Docker chưa hoạt động. Không nên chữa cả ba bằng một lệnh khởi động lại chung chung.
+
+Lộ trình có tám bài nền tảng và bốn bài bước đầu nâng cao. Chúng ta học YAML trước khi chỉnh Deployment, học Service trước khi tra đường đi request, rồi mới bàn đến probes, PVC và quyền. Bốn mô phỏng có nút từng bước để bạn dự đoán chuyển động tiếp theo. Chúng là mô hình giải thích, không phải màn hình theo dõi cluster thật. Bốn bài cuối cũng chưa thay thế một khóa vận hành cluster sản xuất đầy đủ.
+
+## Thực hành
+
+Mở [lab chuẩn bị môi trường](/labs/lab-01), đọc tiên quyết trước khi chạy lệnh. Nếu máy chưa có cluster, chưa thực hiện lệnh Kubernetes phía dưới. Sau khi lab đã dựng cluster đào tạo, dùng:
+
+```shell
+kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy cluster-info
+kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy get nodes
+kubectl --kubeconfig .tools/kubeconfig --context kind-k8s-academy -n academy-lab get pods
+```
+
+Ghi vào sổ học ba cột: điều bạn mong muốn, điều bạn quan sát, bằng chứng. Ở thời điểm này có thể chưa có Pod ứng dụng; danh sách trống trong namespace đào tạo là bình thường. Hãy phân biệt kết quả trống với lỗi không kết nối được API server. Sau đó mở [tra cứu get](/reference/get), tìm ý nghĩa của namespace và đối chiếu với lệnh vừa chạy.
+
+## Kết quả mong đợi
+
+Bạn giải thích được image, container, Pod và cluster thuộc các mức khác nhau, đồng thời mô tả được đích đến của dự án bằng hành vi: chạy ứng dụng, truy cập qua Service, thay phiên bản, giữ dữ liệu và giới hạn quyền. Đánh dấu hoàn thành sau khi tự trả lời câu hỏi cuối bài; tiến độ chỉ lưu trên trình duyệt hiện tại, không phải chứng nhận hay đánh giá trên server.
+
+## Lỗi thường gặp
+
+Đừng dùng cluster công ty để thử bài tập. Context trong mỗi lệnh xác định đích đến, còn namespace chỉ giới hạn tài nguyên có phạm vi namespace; namespace không phải cluster riêng. Nếu tên context không tồn tại, quay lại bước cài đặt thay vì đổi sang một context bất kỳ. Nếu mong muốn tìm mọi trường Kubernetes, nhớ thư viện MVP chỉ tuyển chọn hai mươi mục và có liên kết tới tài liệu chính thức để tra sâu hơn.
+
+## Đọc tiếp
+
+[Tổng quan Kubernetes](https://kubernetes.io/docs/concepts/overview/) và [các thành phần cluster](https://kubernetes.io/docs/concepts/overview/components/) là nguồn đối chiếu khái niệm. Baseline khóa học là Kubernetes 1.36; ngày đối chiếu tài liệu không có nghĩa lab đã được chạy trên máy của bạn.

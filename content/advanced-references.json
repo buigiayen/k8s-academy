@@ -1,0 +1,368 @@
+[
+  {
+    "id": "ingress-class",
+    "category": "yaml",
+    "title": "Lớp xử lý Ingress",
+    "resource": "Ingress",
+    "fieldPath": "spec.ingressClassName",
+    "type": "string",
+    "description": "Tham chiếu IngressClass để xác định implementation xử lý; khác tên Deployment controller.",
+    "keywords": [
+      "IngressClass",
+      "controller",
+      "Traefik",
+      "lớp"
+    ],
+    "version": "Kubernetes1.36 · networking.k8s.io/v1",
+    "requiredCondition": "Tùy chọn theo API; khóa học khai báo rõ class academy-traefik.",
+    "defaultStatus": "unverified",
+    "constraints": "Class có thể được mặc định hóa theo IngressClass của cluster; không có một tên mặc định dùng chung. Controller cần quyền đọc class và hỗ trợ cấu hình tương ứng.",
+    "example": "spec:\n  ingressClassName: academy-traefik",
+    "commonMistake": "Cài controller nhưng bỏ trống class rồi đoán nó tự chọn, hoặc dùng tên Pod thay tên IngressClass.",
+    "sources": [
+      "https://kubernetes.io/docs/concepts/services-networking/ingress/#ingress-class"
+    ],
+    "verifiedAt": "2026-12-22"
+  },
+  {
+    "id": "ingress-host",
+    "category": "yaml",
+    "title": "Hostname của quy tắc Ingress",
+    "resource": "Ingress",
+    "fieldPath": "spec.rules[].host",
+    "type": "string",
+    "description": "Khớp hostname của HTTP request trước khi đánh giá đường dẫn và chuyển backend.",
+    "keywords": [
+      "host",
+      "tên miền",
+      "HTTP",
+      "DNS"
+    ],
+    "version": "Kubernetes1.36 · networking.k8s.io/v1",
+    "requiredCondition": "Host tùy chọn; bài học dùng notes.academy.test để giới hạn route.",
+    "defaultStatus": "none",
+    "constraints": "Không gồm scheme hoặc cổng. Khai báo host không tạo DNS; Host header phải phù hợp. Host bỏ trống làm rule không giới hạn theo host.",
+    "example": "spec:\n  rules:\n    - host: notes.academy.test\n      http:\n        paths:\n          - path: /\n            pathType: Prefix\n            backend:\n              service:\n                name: notes\n                port:\n                  number: 80",
+    "invalidExample": "host: https://notes.academy.test:18080",
+    "commonMistake": "Gọi localhost rồi mong khớp notes.academy.test, hoặc cho rằng YAML tự đăng ký DNS.",
+    "sources": [
+      "https://kubernetes.io/docs/concepts/services-networking/ingress/#ingress-rules"
+    ],
+    "verifiedAt": "2026-12-22"
+  },
+  {
+    "id": "ingress-path-type",
+    "category": "yaml",
+    "title": "Ngữ nghĩa khớp đường dẫn Ingress",
+    "resource": "Ingress",
+    "fieldPath": "spec.rules[].http.paths[].pathType",
+    "type": "enum: Exact | Prefix | ImplementationSpecific",
+    "description": "Quyết định cách so đường dẫn request với path trong rule.",
+    "keywords": [
+      "pathType",
+      "Prefix",
+      "Exact",
+      "đường dẫn"
+    ],
+    "version": "Kubernetes1.36 · networking.k8s.io/v1",
+    "requiredCondition": "Bắt buộc cho mỗi phần tử paths của Ingress v1.",
+    "defaultStatus": "none",
+    "constraints": "Prefix so theo thành phần đường dẫn; /api không khớp /apix. ImplementationSpecific tùy controller. Không tự rewrite URL backend.",
+    "example": "path: /api\npathType: Prefix\nbackend:\n  service:\n    name: notes\n    port:\n      number: 80",
+    "invalidExample": "path: /api\npathType: Wildcard",
+    "commonMistake": "Dùng Prefix như phép startsWith đơn giản hoặc nghĩ nó tự bỏ /api trước khi gửi vào ứng dụng.",
+    "sources": [
+      "https://kubernetes.io/docs/concepts/services-networking/ingress/#path-types"
+    ],
+    "verifiedAt": "2026-12-22"
+  },
+  {
+    "id": "ingress-tls",
+    "category": "yaml",
+    "title": "Tham chiếu TLS của Ingress",
+    "resource": "Ingress",
+    "fieldPath": "spec.tls",
+    "type": "array<IngressTLS>",
+    "description": "Mô tả các host TLS và Secret mà controller dùng cho kết thúc TLS.",
+    "keywords": [
+      "HTTPS",
+      "TLS",
+      "chứng chỉ",
+      "Secret"
+    ],
+    "version": "Kubernetes1.36 · networking.k8s.io/v1",
+    "requiredCondition": "Tùy chọn; lab HTTP không yêu cầu TLS.",
+    "defaultStatus": "none",
+    "constraints": "Secret cùng namespace và phù hợp controller; hostname chứng chỉ phải phù hợp. Field không tự phát hành, gia hạn hay kiểm chứng chuỗi tin cậy.",
+    "example": "spec:\n  tls:\n    - hosts:\n        - notes.academy.test\n      secretName: notes-demo-tls",
+    "commonMistake": "Chỉ tạo trường tls rồi tuyên bố HTTPS đã hoạt động; đưa private key thật vào Git hoặc ảnh chụp.",
+    "sources": [
+      "https://kubernetes.io/docs/concepts/services-networking/ingress/#tls"
+    ],
+    "verifiedAt": "2026-12-22"
+  },
+  {
+    "id": "gateway-parentrefs",
+    "category": "yaml",
+    "title": "Gateway cha của HTTPRoute",
+    "resource": "HTTPRoute",
+    "fieldPath": "spec.parentRefs",
+    "type": "array<ParentReference>",
+    "description": "Yêu cầu gắn route vào Gateway hoặc parent được implementation hỗ trợ.",
+    "keywords": [
+      "Gateway",
+      "HTTPRoute",
+      "parentRefs",
+      "Accepted",
+      "listener"
+    ],
+    "version": "Gateway API gateway.networking.k8s.io/v1 trên baseline Kubernetes1.36",
+    "requiredCondition": "Route cần parent thích hợp để phục vụ traffic; cần CRD và provider tương thích.",
+    "defaultStatus": "none",
+    "constraints": "Parent tồn tại chưa đủ; listener, allowedRoutes và conditions phải chấp nhận. Tham chiếu chéo namespace có các điều kiện cho phép riêng.",
+    "example": "apiVersion: gateway.networking.k8s.io/v1\nkind: HTTPRoute\nmetadata:\n  name: notes-route\n  namespace: academy-lab\nspec:\n  parentRefs:\n    - name: notes-gateway\n  hostnames:\n    - notes.academy.test\n  rules:\n    - backendRefs:\n        - name: notes\n          port: 80",
+    "commonMistake": "Cho rằng API built-in đã có HTTPRoute, hoặc thấy resource được tạo là bỏ qua Accepted/ResolvedRefs.",
+    "sources": [
+      "https://gateway-api.sigs.k8s.io/guides/user-guides/http-routing/",
+      "https://gateway-api.sigs.k8s.io/reference/spec/"
+    ],
+    "verifiedAt": "2026-12-22"
+  },
+  {
+    "id": "hpa-metrics",
+    "category": "yaml",
+    "title": "Metric mục tiêu của HPA",
+    "resource": "HorizontalPodAutoscaler",
+    "fieldPath": "spec.metrics",
+    "type": "array<MetricSpec>",
+    "description": "Khai báo nguồn metric và giá trị mục tiêu; ví dụ CPU utilization tính theo requests.",
+    "keywords": [
+      "autoscaling",
+      "CPU",
+      "Metrics API",
+      "utilization",
+      "request"
+    ],
+    "version": "Kubernetes1.36 · autoscaling/v2",
+    "requiredCondition": "Khai báo rõ metric trong lab; cần backend số đo và requests thích hợp.",
+    "defaultStatus": "unverified",
+    "constraints": "Không coi unknown là0. Với CPU Utilization cần CPU requests cho container được tính. Khi nhiều metric, quyết định còn chịu quy tắc lỗi số đo và giới hạn controller.",
+    "example": "spec:\n  metrics:\n    - type: Resource\n      resource:\n        name: cpu\n        target:\n          type: Utilization\n          averageUtilization: 60",
+    "commonMistake": "So utilization với CPU toàn node, thiếu Metrics API, hoặc scale Deployment cùng ghi file JSONPVC.",
+    "sources": [
+      "https://kubernetes.io/docs/concepts/workloads/autoscaling/horizontal-pod-autoscale/",
+      "https://kubernetes.io/docs/tasks/debug/debug-cluster/resource-metrics-pipeline/"
+    ],
+    "verifiedAt": "2026-12-22"
+  },
+  {
+    "id": "hpa-max",
+    "category": "yaml",
+    "title": "Số replica tối đa của HPA",
+    "resource": "HorizontalPodAutoscaler",
+    "fieldPath": "spec.maxReplicas",
+    "type": "integer",
+    "description": "Giới hạn trên cho đề xuất replica mà HPA điều khiển; không tạo dung lượng node.",
+    "keywords": [
+      "HPA",
+      "maxReplicas",
+      "giới hạn",
+      "scale"
+    ],
+    "version": "Kubernetes1.36 · autoscaling/v2",
+    "requiredCondition": "Bắt buộc trong cấu hình HPA.",
+    "defaultStatus": "none",
+    "constraints": "Số nguyên dương và không nhỏ hơn minReplicas. Desired bị chặn ở giới hạn vẫn có thể chưa Ready nếu scheduler thiếu tài nguyên.",
+    "example": "spec:\n  minReplicas: 1\n  maxReplicas: 3",
+    "invalidExample": "spec:\n  minReplicas: 3\n  maxReplicas: 1",
+    "commonMistake": "Tăng maxReplicas để chữa image lỗi hoặc nghĩ HPA tự tạo thêm node.",
+    "sources": [
+      "https://kubernetes.io/docs/reference/kubernetes-api/workload-resources/horizontal-pod-autoscaler-v2/"
+    ],
+    "verifiedAt": "2026-12-22"
+  },
+  {
+    "id": "node-affinity",
+    "category": "yaml",
+    "title": "Ràng buộc node affinity",
+    "resource": "Pod",
+    "fieldPath": "spec.affinity.nodeAffinity",
+    "type": "NodeAffinity object",
+    "description": "Chọn hoặc ưu tiên node theo biểu thức nhãn, phối hợp với những điều kiện scheduling khác.",
+    "keywords": [
+      "node",
+      "affinity",
+      "required",
+      "preferred",
+      "Pending"
+    ],
+    "version": "Kubernetes1.36 · v1",
+    "requiredCondition": "Tùy chọn; dùng khi workload cần điều kiện vị trí.",
+    "defaultStatus": "none",
+    "constraints": "Required phải thỏa khi schedule; preferred góp ưu tiên. Các expression cùng term là AND, các term là OR. IgnoredDuringExecution không tự đuổi Pod khi nhãn đổi.",
+    "example": "affinity:\n  nodeAffinity:\n    requiredDuringSchedulingIgnoredDuringExecution:\n      nodeSelectorTerms:\n        - matchExpressions:\n            - key: academy.example/pool\n              operator: In\n              values:\n                - training",
+    "commonMistake": "Đọc preferred như bắt buộc, hoặc thêm nhiều điều kiện khiến không node nào thỏa rồi chỉ tăng timeout.",
+    "sources": [
+      "https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/"
+    ],
+    "verifiedAt": "2026-12-22"
+  },
+  {
+    "id": "topology-spread",
+    "category": "yaml",
+    "title": "Phân bố Pod theo topology",
+    "resource": "Pod",
+    "fieldPath": "spec.topologySpreadConstraints",
+    "type": "array<TopologySpreadConstraint>",
+    "description": "Điều khiển độ lệch số Pod được chọn giữa các domain như hostname hoặc zone.",
+    "keywords": [
+      "topology",
+      "spread",
+      "zone",
+      "maxSkew",
+      "phân bố"
+    ],
+    "version": "Kubernetes1.36 · v1",
+    "requiredCondition": "Tùy chọn; cần nhãn topology phù hợp trên node và đủ domain để đạt mục tiêu.",
+    "defaultStatus": "unverified",
+    "constraints": "maxSkew phải dương; topologyKey và whenUnsatisfiable xác định cách ràng buộc. Cluster có thể cấu hình defaults scheduler riêng. Không tạo thêm node/zone thật bằng việc viết nhãn.",
+    "example": "topologySpreadConstraints:\n  - maxSkew: 1\n    topologyKey: kubernetes.io/hostname\n    whenUnsatisfiable: ScheduleAnyway\n    labelSelector:\n      matchLabels:\n        app: notes-schedule",
+    "commonMistake": "Tuyên bố phân tán nhiều điểm lỗi từ thử nghiệm chỉ có một node, hoặc dùng selector không chọn đúng các Pod cần đếm.",
+    "sources": [
+      "https://kubernetes.io/docs/concepts/scheduling-eviction/topology-spread-constraints/"
+    ],
+    "verifiedAt": "2026-12-22"
+  },
+  {
+    "id": "networkpolicy-ingress",
+    "category": "yaml",
+    "title": "Quy tắc traffic vào NetworkPolicy",
+    "resource": "NetworkPolicy",
+    "fieldPath": "spec.ingress",
+    "type": "array<NetworkPolicyIngressRule>",
+    "description": "Cho phép nguồn và cổng đi vào tập Pod được policy chọn, khi backend mạng thực thi.",
+    "keywords": [
+      "NetworkPolicy",
+      "ingress",
+      "CNI",
+      "allow",
+      "deny",
+      "mạng"
+    ],
+    "version": "Kubernetes1.36 · networking.k8s.io/v1",
+    "requiredCondition": "Dùng cùng podSelector và policyTypes thích hợp; cần CNI hỗ trợ enforcement.",
+    "defaultStatus": "none",
+    "constraints": "Các policy cấp quyền cộng dồn. ingress: [] không cho phép ingress bởi policy đó nhưng policy khác có thể cấp lại. Cùng peer có namespaceSelector/podSelector là AND; peer tách riêng là OR.",
+    "example": "spec:\n  podSelector:\n    matchLabels:\n      app: policy-demo\n      role: server\n  policyTypes:\n    - Ingress\n  ingress:\n    - from:\n        - podSelector:\n            matchLabels:\n              app: policy-demo\n              role: client\n      ports:\n        - protocol: TCP\n          port: 8080",
+    "commonMistake": "Chỉ thấy resource rồi khẳng định mạng đã bị chặn, hoặc dùng selector rỗng vô tình chọn toàn namespace.",
+    "sources": [
+      "https://kubernetes.io/docs/concepts/services-networking/network-policies/"
+    ],
+    "verifiedAt": "2026-12-22"
+  },
+  {
+    "id": "job-backoff",
+    "category": "yaml",
+    "title": "Ngưỡng retry của Job",
+    "resource": "Job",
+    "fieldPath": "spec.backoffLimit",
+    "type": "integer",
+    "description": "Giới hạn số lần thất bại/retry theo cơ chế Job trước khi đánh dấu thất bại.",
+    "keywords": [
+      "Job",
+      "retry",
+      "backoffLimit",
+      "tác vụ",
+      "Failed"
+    ],
+    "version": "Kubernetes1.36 · batch/v1",
+    "requiredCondition": "Tùy chọn; lab đặt rõ để giới hạn thử nghiệm.",
+    "defaultStatus": "unverified",
+    "constraints": "Số nguyên không âm. Không phải timeout giây; mặc định có điều kiện thay đổi khi dùng backoffLimitPerIndex. Tác vụ cần chịu khả năng chạy lại.",
+    "example": "spec:\n  backoffLimit: 2\n  template:\n    spec:\n      restartPolicy: Never\n      containers:\n        - name: check\n          image: notes-app:0.1.0\n          command:\n            - node\n            - -e\n            - \"console.log('academy check')\"",
+    "commonMistake": "Dùng backoffLimit như số giây chờ, hoặc cho rằng Job đảm bảo đúng một lần thực thi tác động bên ngoài.",
+    "sources": [
+      "https://kubernetes.io/docs/concepts/workloads/controllers/job/"
+    ],
+    "verifiedAt": "2026-12-22"
+  },
+  {
+    "id": "statefulset-service",
+    "category": "yaml",
+    "title": "Service điều phối danh tính StatefulSet",
+    "resource": "StatefulSet",
+    "fieldPath": "spec.serviceName",
+    "type": "string",
+    "description": "Tên Service chịu trách nhiệm danh tính mạng cho tập Pod có ordinal ổn định.",
+    "keywords": [
+      "StatefulSet",
+      "headless",
+      "DNS",
+      "serviceName",
+      "ordinal"
+    ],
+    "version": "Kubernetes1.36 · apps/v1",
+    "requiredCondition": "Khai báo cho StatefulSet; lab tạo headless Service notes-headless riêng.",
+    "defaultStatus": "none",
+    "constraints": "Service phải tồn tại đúng namespace và selector; đặt serviceName không tự tạo Service. Danh tính ổn định không có nghĩa dữ liệu tự sao chép.",
+    "example": "spec:\n  serviceName: notes-headless\n  replicas: 1\n  selector:\n    matchLabels:\n      app: notes-stateful",
+    "commonMistake": "Quên tạo headless Service hoặc coi nhiều PVC riêng là một database phân tán có đồng bộ.",
+    "sources": [
+      "https://kubernetes.io/docs/concepts/workloads/controllers/statefulset/",
+      "https://kubernetes.io/docs/concepts/services-networking/service/#headless-services"
+    ],
+    "verifiedAt": "2026-12-22"
+  },
+  {
+    "id": "helm-values",
+    "category": "yaml",
+    "title": "Đầu vào values của Helm chart",
+    "resource": "Helm chart",
+    "fieldPath": "values.yaml",
+    "type": "chart-defined YAML mapping",
+    "description": "Dữ liệu template dùng để sinh manifest; cấu trúc và ý nghĩa do chart định nghĩa.",
+    "keywords": [
+      "Helm",
+      "chart",
+      "values",
+      "replicaCount",
+      "template"
+    ],
+    "version": "Helm theo phiên bản công cụ khóa trong môi trường lab; manifest mục tiêu Kubernetes1.36",
+    "requiredCondition": "Tùy chart; đọc values.schema.json và template nếu có.",
+    "defaultStatus": "unverified",
+    "constraints": "Default do chart cung cấp; giá trị -f và --set có lớp ưu tiên riêng. Key không được template dùng có thể không ảnh hưởng đầu ra. Không apply trực tiếp values bằng kubectl.",
+    "example": "replicaCount: 1\nimage:\n  repository: notes-app\n  tag: 0.1.0\nservice:\n  port: 80",
+    "commonMistake": "Sửa replicaCount rồi không kiểm tra chart thực sự tham chiếu nó, hoặc nhầm app tag với chart version.",
+    "sources": [
+      "https://helm.sh/docs/chart_template_guide/values_files/"
+    ],
+    "verifiedAt": "2026-12-22"
+  },
+  {
+    "id": "kustomize-resources",
+    "category": "yaml",
+    "title": "Tài nguyên đầu vào của Kustomize",
+    "resource": "Kustomization",
+    "fieldPath": "resources",
+    "type": "array<string>",
+    "description": "Danh sách file hoặc base tạo tập tài nguyên trước khi áp biến đổi của kustomization.",
+    "keywords": [
+      "Kustomize",
+      "base",
+      "overlay",
+      "resources",
+      "patch"
+    ],
+    "version": "Kustomize kustomize.config.k8s.io/v1beta1 trong kubectl tương thích baseline1.36",
+    "requiredCondition": "Khai báo các tài nguyên/base cần đưa vào kết quả; đường dẫn phải khớp cấu trúc thư mục.",
+    "defaultStatus": "none",
+    "constraints": "Đường dẫn tương đối theo kustomization; render không tự chứng minh quyền API hay runtime. Giữ ownership tách khỏi resource do Helm quản lý.",
+    "example": "apiVersion: kustomize.config.k8s.io/v1beta1\nkind: Kustomization\nresources:\n  - ../../base\nnamespace: academy-lab",
+    "commonMistake": "Dùng đường dẫn tính từ terminal thay vì file kustomization, hoặc để overlay ghi đè tài nguyên Helm cùng tên.",
+    "sources": [
+      "https://kubernetes.io/docs/tasks/manage-kubernetes-objects/kustomization/"
+    ],
+    "verifiedAt": "2026-12-22"
+  }
+]

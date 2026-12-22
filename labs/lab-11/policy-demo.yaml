@@ -1,0 +1,99 @@
+apiVersion: "v1"
+kind: "Pod"
+metadata:
+  name: "policy-demo-server"
+  namespace: "academy-lab"
+  labels:
+    app: "policy-demo"
+    role: "server"
+    "academy.k8s.io/training": "true"
+spec:
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 1000
+    fsGroup: 1000
+  containers:
+    -
+      name: "notes"
+      image: "notes-app:0.1.0"
+      imagePullPolicy: "Never"
+      ports:
+        -
+          name: "http"
+          containerPort: 8080
+      resources:
+        requests:
+          cpu: "50m"
+          memory: "32Mi"
+        limits:
+          cpu: "250m"
+          memory: "128Mi"
+      securityContext:
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop:
+            - "ALL"
+      volumeMounts:
+        -
+          name: "data"
+          mountPath: "/data"
+  volumes:
+    -
+      name: "data"
+      emptyDir: {}
+---
+apiVersion: "v1"
+kind: "Pod"
+metadata:
+  name: "policy-demo-client"
+  namespace: "academy-lab"
+  labels:
+    app: "policy-demo"
+    role: "client"
+    "academy.k8s.io/training": "true"
+spec:
+  automountServiceAccountToken: false
+  containers:
+    -
+      name: "client"
+      image: "notes-app:0.1.0"
+      imagePullPolicy: "Never"
+      command:
+        - "node"
+        - "-e"
+        - "setInterval(()=>{},60000)"
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop:
+            - "ALL"
+---
+apiVersion: "networking.k8s.io/v1"
+kind: "NetworkPolicy"
+metadata:
+  name: "policy-demo-allow-client"
+  namespace: "academy-lab"
+  labels:
+    "academy.k8s.io/training": "true"
+spec:
+  podSelector:
+    matchLabels:
+      app: "policy-demo"
+      role: "server"
+  policyTypes:
+    - "Ingress"
+  ingress:
+    -
+      from:
+        -
+          podSelector:
+            matchLabels:
+              app: "policy-demo"
+              role: "client"
+      ports:
+        -
+          protocol: "TCP"
+          port: 8080

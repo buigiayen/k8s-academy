@@ -1,0 +1,17 @@
+# Negative fixture: YAML syntax is valid, Kubernetes spec.replicas type is not.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: intentionally-invalid
+  namespace: academy-lab
+spec:
+  replicas: not-an-integer
+  selector:
+    matchLabels: { app: invalid }
+  template:
+    metadata:
+      labels: { app: invalid }
+    spec:
+      containers:
+        - name: notes
+          image: notes-app:0.1.0

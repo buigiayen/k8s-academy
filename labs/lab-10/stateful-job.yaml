@@ -1,0 +1,111 @@
+apiVersion: "v1"
+kind: "Service"
+metadata:
+  name: "notes-headless"
+  namespace: "academy-lab"
+  labels:
+    "academy.k8s.io/training": "true"
+spec:
+  clusterIP: "None"
+  selector:
+    app: "notes-stateful"
+  ports:
+    -
+      port: 8080
+      targetPort: "http"
+---
+apiVersion: "apps/v1"
+kind: "StatefulSet"
+metadata:
+  name: "notes-stateful"
+  namespace: "academy-lab"
+  labels:
+    "academy.k8s.io/training": "true"
+spec:
+  serviceName: "notes-headless"
+  replicas: 1
+  selector:
+    matchLabels:
+      app: "notes-stateful"
+  template:
+    metadata:
+      labels:
+        app: "notes-stateful"
+        "academy.k8s.io/training": "true"
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        fsGroup: 1000
+      containers:
+        -
+          name: "notes"
+          image: "notes-app:0.1.0"
+          imagePullPolicy: "Never"
+          ports:
+            -
+              name: "http"
+              containerPort: 8080
+          resources:
+            requests:
+              cpu: "50m"
+              memory: "32Mi"
+            limits:
+              cpu: "250m"
+              memory: "128Mi"
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - "ALL"
+          volumeMounts:
+            -
+              name: "data"
+              mountPath: "/data"
+  volumeClaimTemplates:
+    -
+      metadata:
+        name: "data"
+      spec:
+        accessModes:
+          - "ReadWriteOnce"
+        resources:
+          requests:
+            storage: "64Mi"
+---
+apiVersion: "batch/v1"
+kind: "Job"
+metadata:
+  name: "academy-check"
+  namespace: "academy-lab"
+  labels:
+    "academy.k8s.io/training": "true"
+spec:
+  backoffLimit: 2
+  activeDeadlineSeconds: 90
+  template:
+    metadata:
+      labels:
+        app: "academy-check"
+        "academy.k8s.io/training": "true"
+    spec:
+      restartPolicy: "Never"
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+      containers:
+        -
+          name: "check"
+          image: "notes-app:0.1.0"
+          imagePullPolicy: "Never"
+          command:
+            - "node"
+            - "-e"
+            - "fetch('http://notes/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - "ALL"
